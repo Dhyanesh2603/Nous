@@ -187,7 +187,8 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full bg-slate-950 text-slate-100 flex flex-col items-center justify-between font-sans overflow-y-auto selection:bg-cyan-500/30 selection:text-cyan-200">
+    <div className="h-screen w-full bg-slate-950 text-slate-100 font-sans overflow-y-auto overflow-x-hidden selection:bg-cyan-500/30 selection:text-cyan-200">
+      <div className="min-h-full w-full flex flex-col items-center justify-between relative pb-10">
       {/* Background Decorative Gradients */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-cyan-500/10 blur-[130px] rounded-full" />
@@ -671,9 +672,10 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
       </main>
 
       {/* Footer */}
-      <footer className="w-full py-4 text-center border-t border-slate-900 text-slate-600 text-xs font-mono">
+      <footer className="w-full py-6 text-center border-t border-slate-900 text-slate-600 text-xs font-mono mt-auto">
         Nous Software Intelligence Platform • AST Static Analysis & DeepSeek Reasoning Engine
       </footer>
+      </div>
     </div>
   );
 };
