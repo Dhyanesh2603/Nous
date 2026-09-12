@@ -23,4 +23,10 @@ class AppState:
         finally:
             self.is_indexing = False
 
+    def reset(self):
+        """Clears all in-memory repository caches, scanner, and active path."""
+        self.scanner = None
+        self.current_repo_path = None
+        self.is_indexing = False
+
 app_state = AppState()

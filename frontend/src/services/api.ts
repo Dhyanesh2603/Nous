@@ -175,6 +175,11 @@ export const fetchIngestStatus = async (): Promise<any> => {
   return res.data;
 };
 
+export const resetRepository = async (): Promise<{ status: string; message: string }> => {
+  const res = await api.post('/ingest/reset');
+  return res.data;
+};
+
 // RipEx Facts API Calls
 export const fetchFactSummary = async (): Promise<FactSummary> => {
   const res = await api.get<FactSummary>('/facts/summary');

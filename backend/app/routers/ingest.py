@@ -148,6 +148,13 @@ def get_ingest_status():
     }
 
 
+@router.post("/reset")
+def reset_repository():
+    """Clears the currently loaded repository and resets app state."""
+    app_state.reset()
+    return {"status": "success", "message": "Repository session cleared"}
+
+
 @router.get("/samples")
 def list_samples():
     fixtures_dir = settings.FIXTURES_DIR

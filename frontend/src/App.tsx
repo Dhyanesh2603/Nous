@@ -27,7 +27,7 @@ import { SecurityModal } from './components/security/SecurityModal';
 import { FrameworkModal } from './components/framework/FrameworkModal';
 import { IngestModal } from './components/ingest/IngestModal';
 import { RepositoryDashboard } from './components/dashboard/RepositoryDashboard';
-import { NoRepoWelcome } from './components/dashboard/NoRepoWelcome';
+import { LandingIngestPortal } from './components/ingest/LandingIngestPortal';
 import { TimelineModal } from './components/timeline/TimelineModal';
 import { ApiFlowModal } from './components/apiflow/ApiFlowModal';
 import { DependencyModal } from './components/dependencies/DependencyModal';
@@ -66,6 +66,7 @@ export function App() {
   const [selectedNode, setSelectedNode] = useState<GraphNodeData | null>(null);
   const [samples, setSamples] = useState<SampleItem[]>([]);
   const [ingestModalTab, setIngestModalTab] = useState<'local' | 'git' | 'upload'>('local');
+  const [hasEnteredProject, setHasEnteredProject] = useState(false);
   
   // Modals & Drawers
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -253,6 +254,24 @@ export function App() {
     setIsSequenceOpen(true);
   };
 
+  // 1. Initial Opening View: Ingestion Gateway (User selects Git, Local, or Upload mode first)
+  if (!hasEnteredProject) {
+    return (
+      <LandingIngestPortal
+        onIngestSuccess={() => {
+          setHasEnteredProject(true);
+          loadGraph();
+        }}
+        samples={samples}
+        currentLoadedPath={status?.is_loaded ? status?.current_repo_path : null}
+        onResumeSession={() => {
+          setHasEnteredProject(true);
+          loadGraph();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
       {/* Top Navigation Bar */}
@@ -279,9 +298,10 @@ export function App() {
         onOpenArchaeology={handleOpenArchaeology}
         onRefreshGraph={() => loadGraph()}
         currentRepoPath={status?.current_repo_path}
+        onOpenGateway={() => setHasEnteredProject(false)}
       />
 
-      {/* Main Workspace: Either NoRepoWelcome OR Repository Dashboard OR Architecture Graph */}
+      {/* Main Workspace: Either Landing Ingest Portal OR Repository Dashboard OR Architecture Graph */}
       <main className="flex-1 relative flex overflow-hidden">
         {isLoading && !graphData && !status ? (
           <div className="flex-1 flex flex-col items-center justify-center bg-slate-950 text-slate-400 gap-3">
@@ -289,14 +309,13 @@ export function App() {
             <span className="text-xs font-mono">Initializing software intelligence engine...</span>
           </div>
         ) : !status?.is_loaded || !status?.current_repo_path ? (
-          <NoRepoWelcome
-            onOpenIngestModal={(tab) => {
-              setIngestModalTab(tab || 'local');
-              setIsIngestModalOpen(true);
+          <LandingIngestPortal
+            onIngestSuccess={() => {
+              setHasEnteredProject(true);
+              loadGraph();
             }}
             samples={samples}
-            onRefreshGraph={() => loadGraph()}
-            onOpenPlatformDocs={() => setIsPlatformDocsOpen(true)}
+            currentLoadedPath={null}
           />
         ) : activeScreen === 'dashboard' ? (
           <RepositoryDashboard

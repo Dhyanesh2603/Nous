@@ -47,6 +47,7 @@ interface HeaderProps {
   onOpenArchaeology?: () => void;
   onRefreshGraph: () => void;
   currentRepoPath?: string;
+  onOpenGateway?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -69,6 +70,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenArchaeology,
   onRefreshGraph,
   currentRepoPath,
+  onOpenGateway,
 }) => {
   const [samples, setSamples] = useState<SampleItem[]>([]);
   const [isIngestModalOpen, setIsIngestModalOpen] = useState(false);
@@ -98,8 +100,9 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Left: Brand & Main Navigation Toggle */}
         <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0 min-w-0">
           <div
-            onClick={() => onNavigateScreen('dashboard')}
+            onClick={() => onOpenGateway ? onOpenGateway() : onNavigateScreen('dashboard')}
             className="flex items-center gap-2 cursor-pointer group flex-shrink-0"
+            title="Return to Ingestion Gateway / Home"
           >
             <div className="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 group-hover:scale-105 transition">
               <Brain className="w-5 h-5" />
@@ -136,14 +139,14 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           </div>
 
-          {/* Open / Ingest Repository */}
+          {/* Switch / Change Repository */}
           <button
-            onClick={() => setIsIngestModalOpen(true)}
+            onClick={() => onOpenGateway ? onOpenGateway() : setIsIngestModalOpen(true)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 font-semibold transition flex-shrink-0"
-            title="Open folder, ZIP archive, or Git repository dialog to analyze"
+            title="Switch codebase or load new repository"
           >
             <FolderOpen className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Open Repo...</span>
+            <span className="hidden md:inline">Switch Repo...</span>
           </button>
 
           {/* View Mode Switcher (Visible when in Graph view) */}
