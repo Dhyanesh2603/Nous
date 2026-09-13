@@ -25,6 +25,9 @@ import type {
   LegacyFlagItem,
   CleanArchitectureReport,
   CleanArchitectureViolation,
+  ArchitectureSynthesisResponse,
+  SynthesizedBlueprint,
+  ArchitectureFixPromptResponse,
 } from '../types';
 
 const API_BASE_URL = 'http://127.0.0.1:8000/api';
@@ -524,6 +527,20 @@ export const generateDriftFixPrompt = async (
     '/analysis/drift-fix-prompt',
     { violation_id: violationId }
   );
+  return res.data;
+};
+
+export const fetchSynthesizedArchitecture = async (): Promise<ArchitectureSynthesisResponse> => {
+  const res = await api.get<ArchitectureSynthesisResponse>('/analysis/drift/synthesize');
+  return res.data;
+};
+
+export const generateBlueprintFixPrompt = async (
+  blueprint: SynthesizedBlueprint
+): Promise<ArchitectureFixPromptResponse> => {
+  const res = await api.post<ArchitectureFixPromptResponse>('/analysis/drift/fix-prompt', {
+    blueprint,
+  });
   return res.data;
 };
 

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException
+from typing import Optional, Dict, Any
 
 from app.state import app_state
 from app.analysis.architecture_drift import (
@@ -6,6 +7,8 @@ from app.analysis.architecture_drift import (
     ArchitectureDriftReport,
     CleanArchitectureChecker,
     CleanArchitectureReport,
+    ArchitectureSynthesisResponse,
+    SynthesizedBlueprint,
 )
 from pydantic import BaseModel, Field
 
@@ -13,7 +16,8 @@ router = APIRouter(prefix="/api/analysis", tags=["Architecture Drift Timeline"])
 
 
 class FixPromptRequest(BaseModel):
-    violation_id: str
+    violation_id: Optional[str] = None
+    blueprint: Optional[SynthesizedBlueprint] = None
 
 
 @router.get("/architecture-drift", response_model=ArchitectureDriftReport)
@@ -36,18 +40,37 @@ def get_clean_architecture_drift():
     return checker.check()
 
 
-@router.post("/drift-fix-prompt")
-def generate_drift_fix_prompt(req: FixPromptRequest):
-    """Generates an automated AI refactoring prompt to resolve an architectural boundary violation."""
+@router.get("/drift/synthesize", response_model=ArchitectureSynthesisResponse)
+@router.post("/drift/synthesize", response_model=ArchitectureSynthesisResponse)
+def synthesize_architecture():
+    """Synthesizes active architectural layers and boundary rules from AST graph."""
     if not app_state.scanner:
         raise HTTPException(status_code=400, detail="No repository currently loaded")
 
     checker = CleanArchitectureChecker(scanner=app_state.scanner)
-    report = checker.check()
-    for v in report.violations:
-        if v.id == req.violation_id:
-            prompt = checker.generate_fix_prompt(v)
-            return {"prompt": prompt, "violation": v}
+    return checker.synthesize_blueprint()
 
-    raise HTTPException(status_code=404, detail="Violation ID not found")
+
+@router.post("/drift-fix-prompt")
+@router.post("/drift/fix-prompt")
+def generate_drift_fix_prompt(req: FixPromptRequest):
+    """Generates an automated AI refactoring prompt for a violation or custom blueprint."""
+    if not app_state.scanner:
+        raise HTTPException(status_code=400, detail="No repository currently loaded")
+
+    checker = CleanArchitectureChecker(scanner=app_state.scanner)
+
+    if req.blueprint:
+        return checker.generate_blueprint_fix_prompt(req.blueprint)
+
+    if req.violation_id:
+        report = checker.check()
+        for v in report.violations:
+            if v.id == req.violation_id:
+                prompt = checker.generate_fix_prompt(v)
+                return {"prompt": prompt, "violation": v}
+        raise HTTPException(status_code=404, detail="Violation ID not found")
+
+    raise HTTPException(status_code=400, detail="Either violation_id or blueprint must be provided")
+
 

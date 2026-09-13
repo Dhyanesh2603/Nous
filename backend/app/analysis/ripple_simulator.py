@@ -18,6 +18,12 @@ class RippleLevelItem(BaseModel):
     risk_reason: str
 
 
+class MathRiskBreakdown(BaseModel):
+    absorbedEnergy: float
+    blastEntropy: float
+    centralityMultiplier: float
+
+
 class RippleSimulationReport(BaseModel):
     target_id: str
     target_name: str
@@ -33,6 +39,7 @@ class RippleSimulationReport(BaseModel):
     affected_endpoints_count: int = 0
     total_affected_files: int = 0
     transitive_reachability_pct: float = 0.0
+    math_breakdown: Optional[MathRiskBreakdown] = None
 
 
 class RippleSimulatorEngine:
@@ -277,6 +284,34 @@ class RippleSimulatorEngine:
             # Recommend generic test file naming
             test_files.add(f"tests/test_{os.path.basename(target_id).split('.')[0]}.py")
 
+        # Non-Linear Perturbation Diffusion Physics metrics
+        total_items_count = len(level1_items) + len(level2_items) + len(level3_items)
+        e_val = round(min(1.0, max(0.04, (len(level1_items) * 0.08 + len(level2_items) * 0.04 + len(level3_items) * 0.12) * multiplier)), 3)
+        if e_val < 0.05:
+            e_val = round(max(0.05, risk_score * 0.011), 3)
+
+        if total_items_count > 0:
+            import math
+            p1 = len(level1_items) / total_items_count
+            p2 = len(level2_items) / total_items_count
+            p3 = len(level3_items) / total_items_count
+            entropy = 0.0
+            for p in (p1, p2, p3):
+                if p > 0:
+                    entropy -= p * math.log2(p)
+            # Max possible entropy with 3 bins is log2(3) = 1.585
+            h_val = round(min(1.0, max(0.12, entropy / 1.585)), 3)
+        else:
+            h_val = 0.25
+
+        xi_val = round(1.0 + min(0.9, len(level3_items) * 0.18 + reachability_pct * 0.005), 3)
+
+        math_breakdown = MathRiskBreakdown(
+            absorbedEnergy=e_val,
+            blastEntropy=h_val,
+            centralityMultiplier=xi_val,
+        )
+
         return RippleSimulationReport(
             target_id=target_id,
             target_name=target_name,
@@ -292,4 +327,5 @@ class RippleSimulatorEngine:
             affected_endpoints_count=len(level3_items),
             total_affected_files=len(all_affected_files),
             transitive_reachability_pct=reachability_pct,
+            math_breakdown=math_breakdown,
         )

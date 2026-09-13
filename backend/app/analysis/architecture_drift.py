@@ -1,7 +1,7 @@
 import os
 import subprocess
 from datetime import datetime
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple, Set
 from pydantic import BaseModel, Field
 
 
@@ -240,6 +240,34 @@ class CleanArchitectureReport(BaseModel):
     violations: List[CleanArchitectureViolation] = Field(default_factory=list)
 
 
+class SynthesizedRule(BaseModel):
+    id: str
+    source_layer: str
+    target_layer: str
+    is_allowed: bool
+    severity: str
+    description: str
+    affected_files: List[str] = Field(default_factory=list)
+    affected_paths: List[str] = Field(default_factory=list)
+    existing_relationships_count: int = 0
+
+
+class SynthesizedBlueprint(BaseModel):
+    id: str = "clean_architecture_4_tier"
+    name: str = "Clean Architecture 4-Tier Blueprint"
+    description: str = "Standard 4-tier domain boundary isolation"
+    layers: List[CleanArchitectureLayer] = Field(default_factory=list)
+    rules: List[SynthesizedRule] = Field(default_factory=list)
+
+
+class ArchitectureSynthesisResponse(BaseModel):
+    blueprint: SynthesizedBlueprint
+    confidence: float
+    discovering_rationale: str
+    total_detected_layers: int
+    total_rules: int
+
+
 class CleanArchitectureChecker:
     """
     Validates repository dependencies against Clean Architecture layer constraints:
@@ -439,4 +467,131 @@ class CleanArchitectureChecker:
             f"**Recommended Refactoring Strategy:**\n{violation.suggested_fix}\n\n"
             f"Please refactor `{violation.source_file}` to remove this forbidden import while preserving functionality."
         )
+
+    def synthesize_blueprint(self) -> ArchitectureSynthesisResponse:
+        """
+        Synthesizes an architectural blueprint with discovered layers and 
+        interactive boundary rules between layers, populated with actual AST dependency paths.
+        """
+        report = self.check()
+        file_to_layer: Dict[str, str] = {}
+        for l in report.layers:
+            for f in l.files:
+                file_to_layer[f] = l.name
+
+        dep_graph = getattr(self.scanner, "graph_store", None)
+        graph = getattr(dep_graph, "dep_graph", None) if dep_graph else None
+
+        # Build cross-layer edge telemetry
+        layer_edges: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
+        if graph:
+            for u, v in graph.edges():
+                u_rel = u.replace("\\", "/")
+                v_rel = v.replace("\\", "/")
+                src_l = file_to_layer.get(u_rel) or self.resolve_layer(u_rel)
+                tgt_l = file_to_layer.get(v_rel) or self.resolve_layer(v_rel)
+                if src_l and tgt_l and src_l != tgt_l:
+                    key = (src_l, tgt_l)
+                    layer_edges.setdefault(key, []).append((os.path.basename(u_rel), os.path.basename(v_rel)))
+
+        # Standard canonical rule specifications
+        rule_specs = [
+            ("Presentation", "Application", True, "low", "Permitted: Controllers orchestrate Application use cases."),
+            ("Application", "Domain", True, "low", "Permitted: Application services consume Domain entities and logic."),
+            ("Infrastructure", "Domain", True, "low", "Permitted: Repositories implement Domain data interfaces."),
+            ("Infrastructure", "Application", True, "low", "Permitted: Infrastructure adapters consume Application models."),
+            ("Presentation", "Infrastructure", False, "medium", "Forbidden: Controllers must not bypass Application to call Infrastructure directly."),
+            ("Application", "Presentation", False, "critical", "Forbidden: Application layer must not import Presentation controllers."),
+            ("Infrastructure", "Presentation", False, "high", "Forbidden: Repositories must not depend on Presentation controllers."),
+            ("Domain", "Presentation", False, "critical", "Forbidden: Core domain entities must never depend on UI / Presentation controllers."),
+            ("Domain", "Application", False, "critical", "Forbidden: Core domain entities must never depend on Application services."),
+            ("Domain", "Infrastructure", False, "critical", "Forbidden: Core domain entities must never depend on Infrastructure adapters."),
+        ]
+
+        rules: List[SynthesizedRule] = []
+        for idx, (src, tgt, is_allowed, severity, desc) in enumerate(rule_specs, start=1):
+            edges_found = layer_edges.get((src, tgt), [])
+            affected_paths = [f"{s} -> {t}" for s, t in edges_found[:15]]
+            affected_files_set = set()
+            for s, t in edges_found:
+                affected_files_set.add(s)
+                affected_files_set.add(t)
+
+            rules.append(
+                SynthesizedRule(
+                    id=f"rule-{src.lower()}-{tgt.lower()}",
+                    source_layer=src,
+                    target_layer=tgt,
+                    is_allowed=is_allowed,
+                    severity=severity,
+                    description=desc,
+                    affected_files=sorted(list(affected_files_set))[:20],
+                    affected_paths=affected_paths,
+                    existing_relationships_count=len(edges_found),
+                )
+            )
+
+        blueprint = SynthesizedBlueprint(
+            id="clean_architecture_4_tier",
+            name="Clean Architecture 4-Tier Blueprint",
+            description="Verified Clean Architecture boundary model for domain isolation and dependency inversion.",
+            layers=report.layers,
+            rules=rules,
+        )
+
+        return ArchitectureSynthesisResponse(
+            blueprint=blueprint,
+            confidence=0.95,
+            discovering_rationale="Extracted from AST symbol imports and module path boundaries.",
+            total_detected_layers=len(report.layers),
+            total_rules=len(rules),
+        )
+
+    def generate_blueprint_fix_prompt(self, blueprint: SynthesizedBlueprint) -> Dict[str, Any]:
+        """
+        Generates a comprehensive AI refactoring prompt based on user-approved or toggled blueprint rules.
+        """
+        report = self.check()
+        # Find violations conflicting with the blueprint
+        forbidden_pairs = {(r.source_layer, r.target_layer) for r in blueprint.rules if not r.is_allowed}
+        active_violations = [v for v in report.violations if (v.source_layer, v.target_layer) in forbidden_pairs]
+
+        if not active_violations:
+            return {
+                "title": "Architecture Conformance Verified",
+                "summary": "Codebase strictly complies with the verified architecture rules. Zero violations detected.",
+                "affected_files": [],
+                "prompt": "All module dependencies conform to the intended blueprint. No refactoring required.",
+                "violations_count": 0,
+            }
+
+        affected_files = sorted(list(set(v.source_file for v in active_violations)))
+        prompt_lines = [
+            f"# Clean Architecture Refactoring Directive\n",
+            f"**Blueprint:** {blueprint.name}\n",
+            f"**Total Violations to Remediate:** {len(active_violations)}\n",
+            f"**Affected Files:** {', '.join(affected_files[:10])}\n\n",
+            "### Violations Detail:\n",
+        ]
+
+        for idx, v in enumerate(active_violations[:10], start=1):
+            prompt_lines.append(
+                f"{idx}. `{v.source_file}` ({v.source_layer}) imports `{v.target_file}` ({v.target_layer})\n"
+                f"   - Rule: {v.rule}\n"
+                f"   - Fix: {v.suggested_fix}\n"
+            )
+
+        prompt_lines.append(
+            "\n### Instruction to AI Assistant:\n"
+            "Please refactor the offending files to eliminate reverse dependencies and layer bypasses. "
+            "Introduce dependency inversion protocols, use domain interfaces, and route data through the application layer."
+        )
+
+        return {
+            "title": f"Architecture Fix Directive ({len(active_violations)} Violations)",
+            "summary": f"Identified {len(active_violations)} illegal dependency paths requiring refactoring.",
+            "affected_files": affected_files,
+            "prompt": "".join(prompt_lines),
+            "violations_count": len(active_violations),
+        }
 

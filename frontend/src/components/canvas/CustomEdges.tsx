@@ -1,4 +1,5 @@
 import React from 'react';
+import { AlertOctagon } from 'lucide-react';
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -60,6 +61,74 @@ export const CustomEdge: React.FC<EdgeProps> = ({
   );
 };
 
+export const DriftViolationEdge: React.FC<EdgeProps> = ({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  style = {},
+  markerEnd,
+  data,
+}) => {
+  const [edgePath, labelX, labelY] = getBezierPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+  });
+
+  return (
+    <>
+      {/* Glowing Red Underline */}
+      <path
+        id={`${id}-glow`}
+        className="react-flow__edge-path"
+        d={edgePath}
+        stroke="#f43f5e"
+        strokeWidth={6}
+        strokeOpacity={0.3}
+        fill="none"
+      />
+
+      {/* Animated Dashed Violation Path */}
+      <path
+        id={id}
+        style={style}
+        className="react-flow__edge-path animate-pulse"
+        d={edgePath}
+        stroke="#f43f5e"
+        strokeWidth={2.5}
+        strokeDasharray="6,4"
+        markerEnd={markerEnd}
+        fill="none"
+      />
+
+      {/* Edge Warning Badge */}
+      <EdgeLabelRenderer>
+        <div
+          style={{
+            position: 'absolute',
+            transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
+            pointerEvents: 'all',
+          }}
+          className="nodrag nopan flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-950 border border-rose-500 text-rose-300 text-[10px] font-semibold shadow-lg shadow-rose-950/80 cursor-pointer hover:scale-105 transition-transform"
+          title={(data as any)?.violationMessage || 'Clean Architecture Boundary Violation'}
+        >
+          <AlertOctagon className="w-3 h-3 text-rose-400" />
+          <span>Violation</span>
+        </div>
+      </EdgeLabelRenderer>
+    </>
+  );
+};
+
 export const edgeTypes = {
   custom: CustomEdge,
+  driftViolation: DriftViolationEdge,
 };
+

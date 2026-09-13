@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import type { RippleSimulationReport, RippleTarget } from '../../types';
 import { fetchRippleTargets, fetchRippleSimulation } from '../../services/api';
+import { ImpactRadarCanvas } from './ImpactRadarCanvas';
+import { ImpactMathCard } from './ImpactMathCard';
 
 interface RippleSimulatorModalProps {
   isOpen: boolean;
@@ -315,6 +317,28 @@ export const RippleSimulatorModal: React.FC<RippleSimulatorModalProps> = ({
                   </span>
                 </div>
               </div>
+
+              {/* Interactive Ripple Radar Visualizer */}
+              <ImpactRadarCanvas
+                rootTarget={{
+                  id: report.target_id,
+                  name: report.target_name,
+                  type: report.target_type,
+                }}
+                level1={report.level1_direct}
+                level2={report.level2_transitive}
+                level3={report.level3_ingress}
+                overallRiskScore={report.overall_risk_score}
+                onSelectNode={onSelectNode}
+              />
+
+              {/* Non-Linear Perturbation Diffusion Physics Math Card */}
+              <ImpactMathCard
+                mathBreakdown={report.math_breakdown}
+                riskScore={report.overall_risk_score}
+                overallRisk={report.risk_tier}
+                rippleCount={report.level1_direct.length + report.level2_transitive.length + report.level3_ingress.length}
+              />
 
               {/* Breaking Warnings Alert */}
               {report.breaking_contract_warnings.length > 0 && (

@@ -106,21 +106,24 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
       position: n.position || { x: 0, y: 0 },
     }));
 
-    const formattedEdges: Edge[] = initialEdges.map((e) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      label: e.label,
-      type: 'custom',
-      animated: e.animated || isBlastRadiusActive,
-      data: e.data as unknown as Record<string, unknown>,
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-        width: 16,
-        height: 16,
-        color: isBlastRadiusActive ? '#f43f5e' : '#64748b',
-      },
-    }));
+    const formattedEdges: Edge[] = initialEdges.map((e) => {
+      const isViolation = (e.data as any)?.isViolation;
+      return {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        label: e.label,
+        type: isViolation ? 'driftViolation' : ((e as any)?.type || 'custom'),
+        animated: e.animated || isBlastRadiusActive || isViolation,
+        data: e.data as unknown as Record<string, unknown>,
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 16,
+          height: 16,
+          color: isViolation || isBlastRadiusActive ? '#f43f5e' : '#64748b',
+        },
+      };
+    });
 
     const layouted = getLayoutedElements(formattedNodes, formattedEdges, layoutDirection);
     setNodes(layouted.nodes);

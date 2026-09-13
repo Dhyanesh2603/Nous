@@ -1325,6 +1325,12 @@ export interface AIProviderStatus {
 }
 
 // 23. Interactive Ripple Effect Simulator
+export interface MathRiskBreakdown {
+  absorbedEnergy: number;
+  blastEntropy: number;
+  centralityMultiplier: number;
+}
+
 export interface RippleLevelItem {
   id: string;
   name: string;
@@ -1351,6 +1357,7 @@ export interface RippleSimulationReport {
   affected_endpoints_count: number;
   total_affected_files: number;
   transitive_reachability_pct: number;
+  math_breakdown?: MathRiskBreakdown;
 }
 
 export interface RippleTarget {
@@ -1424,4 +1431,41 @@ export interface CleanArchitectureReport {
   layers: CleanArchitectureLayer[];
   violations: CleanArchitectureViolation[];
 }
+
+export interface SynthesizedRule {
+  id: string;
+  source_layer: string;
+  target_layer: string;
+  is_allowed: boolean;
+  severity: string;
+  description: string;
+  affected_files?: string[];
+  affected_paths?: string[];
+  existing_relationships_count?: number;
+}
+
+export interface SynthesizedBlueprint {
+  id: string;
+  name: string;
+  description: string;
+  layers: CleanArchitectureLayer[];
+  rules: SynthesizedRule[];
+}
+
+export interface ArchitectureSynthesisResponse {
+  blueprint: SynthesizedBlueprint;
+  confidence: number;
+  discovering_rationale: string;
+  total_detected_layers: number;
+  total_rules: number;
+}
+
+export interface ArchitectureFixPromptResponse {
+  title: string;
+  summary: string;
+  affected_files: string[];
+  prompt: string;
+  violations_count: number;
+}
+
 

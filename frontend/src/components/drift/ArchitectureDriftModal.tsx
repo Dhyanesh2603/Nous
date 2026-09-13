@@ -10,35 +10,45 @@ import {
   Copy,
   Check,
   ShieldAlert,
+  Scale,
 } from 'lucide-react';
 import type {
   ArchitectureDriftReport,
   DriftCheckpoint,
   CleanArchitectureReport,
   CleanArchitectureViolation,
+  ArchitectureSynthesisResponse,
 } from '../../types';
 import {
   fetchArchitectureDrift,
   fetchCleanArchitectureDrift,
+  fetchSynthesizedArchitecture,
   generateDriftFixPrompt,
 } from '../../services/api';
+import { CommitDriftEvolutionGraph } from './CommitDriftEvolutionGraph';
+import { ExpectedVsActualDiagram } from './ExpectedVsActualDiagram';
+import { ArchitectureVerificationDialog } from './ArchitectureVerificationDialog';
 
 interface ArchitectureDriftModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentRepoPath?: string;
+  onSelectNode?: (filePath: string) => void;
 }
 
 export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
   isOpen,
   onClose,
   currentRepoPath,
+  onSelectNode,
 }) => {
   const [report, setReport] = useState<ArchitectureDriftReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedCheckpoint, setSelectedCheckpoint] = useState<DriftCheckpoint | null>(null);
-  const [activeTab, setActiveTab] = useState<'timeline' | 'clean_arch'>('timeline');
+  const [activeTab, setActiveTab] = useState<'timeline' | 'expected_vs_actual' | 'clean_arch'>('timeline');
   const [cleanArchReport, setCleanArchReport] = useState<CleanArchitectureReport | null>(null);
+  const [synthesis, setSynthesis] = useState<ArchitectureSynthesisResponse | null>(null);
+  const [isVerificationOpen, setIsVerificationOpen] = useState(false);
   const [activeFixPrompt, setActiveFixPrompt] = useState<{ prompt: string; violation: CleanArchitectureViolation } | null>(null);
   const [promptLoading, setPromptLoading] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -46,7 +56,7 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setLoading(true);
-      fetchArchitectureDrift(12)
+      fetchArchitectureDrift(15)
         .then((res) => {
           setReport(res);
           if (res?.checkpoints?.length) {
@@ -59,6 +69,10 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
       fetchCleanArchitectureDrift()
         .then((res) => setCleanArchReport(res))
         .catch((err) => console.error('Failed to load clean architecture:', err));
+
+      fetchSynthesizedArchitecture()
+        .then((res) => setSynthesis(res))
+        .catch((err) => console.error('Failed to load architecture synthesis:', err));
     }
   }, [isOpen, currentRepoPath]);
 
@@ -77,26 +91,42 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-6xl h-[88vh] flex flex-col shadow-2xl overflow-hidden font-sans">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-6xl h-[90vh] flex flex-col shadow-2xl overflow-hidden font-sans">
+        {/* Top Header */}
+        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-              {activeTab === 'timeline' ? <TrendingUp className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5 text-emerald-400" />}
+              {activeTab === 'timeline' ? (
+                <TrendingUp className="w-5 h-5" />
+              ) : activeTab === 'expected_vs_actual' ? (
+                <Scale className="w-5 h-5 text-amber-400" />
+              ) : (
+                <ShieldCheck className="w-5 h-5 text-emerald-400" />
+              )}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-slate-100">
-                  {activeTab === 'timeline' ? 'Architecture Drift Timeline' : 'Clean Architecture 4-Tier Blueprint'}
+                  {activeTab === 'timeline'
+                    ? 'Architecture Drift Timeline'
+                    : activeTab === 'expected_vs_actual'
+                    ? 'Expected vs. Actual Architectural Boundaries'
+                    : 'Clean Architecture 4-Tier Blueprint'}
                 </h2>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
-                  {activeTab === 'timeline' ? 'Git Modularity & Coupling History' : 'Boundary Enforcement & AI Fixes'}
+                  {activeTab === 'timeline'
+                    ? 'Git Modularity & Coupling History'
+                    : activeTab === 'expected_vs_actual'
+                    ? 'Enforced Rules vs Observed AST Drift'
+                    : 'Boundary Enforcement & AI Fixes'}
                 </span>
               </div>
               <p className="text-xs text-slate-400">
                 {activeTab === 'timeline'
-                  ? 'Visualizes structural changes, dependency growth, coupling trends, and degradation over Git commits.'
+                  ? 'Visualizes structural changes, dependency growth, and coupling degradation across Git commits.'
+                  : activeTab === 'expected_vs_actual'
+                  ? 'High-contrast comparison of declared boundary invariants against observed AST call violations.'
                   : 'Validates Domain → Application → Infrastructure → Presentation boundary constraints.'}
               </p>
             </div>
@@ -116,6 +146,19 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
                 <TrendingUp className="w-3.5 h-3.5" />
                 Git Drift Timeline
               </button>
+
+              <button
+                onClick={() => setActiveTab('expected_vs_actual')}
+                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
+                  activeTab === 'expected_vs_actual'
+                    ? 'bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Scale className="w-3.5 h-3.5" />
+                Expected vs. Actual
+              </button>
+
               <button
                 onClick={() => setActiveTab('clean_arch')}
                 className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
@@ -125,7 +168,7 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                Clean Architecture Blueprint
+                Clean Architecture
                 {cleanArchReport && cleanArchReport.total_violations > 0 && (
                   <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-rose-500/30 text-rose-300 border border-rose-500/40">
                     {cleanArchReport.total_violations}
@@ -164,8 +207,10 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
             </span>
           </div>
           <div className="p-2.5 bg-slate-900/60 border border-slate-800/80 rounded-xl">
-            <span className="text-slate-500 text-[10px] block uppercase">Dependency Growth</span>
-            <span className="text-base font-bold text-purple-300">+{report?.dependency_growth_rate || 0}%</span>
+            <span className="text-slate-500 text-[10px] block uppercase">Boundary Violations</span>
+            <span className={`text-base font-bold ${(cleanArchReport?.total_violations || 0) > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+              {cleanArchReport?.total_violations || 0}
+            </span>
           </div>
         </div>
 
@@ -179,119 +224,87 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
 
         {/* Main Body */}
         {activeTab === 'timeline' ? (
-          <div className="flex-1 flex overflow-hidden">
+          <div className="flex-1 flex flex-col overflow-y-auto p-6 space-y-6">
             {loading ? (
-              <div className="flex-1 flex flex-col items-center justify-center gap-3">
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 py-16">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400"></div>
                 <span className="text-xs font-mono text-slate-400">Sampling Git history & computing coupling evolution...</span>
               </div>
             ) : (
               <>
-                {/* Left Timeline List */}
-                <div className="w-80 border-r border-slate-800 overflow-y-auto divide-y divide-slate-800/60 bg-slate-950/20">
-                  {report?.checkpoints?.map((cp) => (
-                    <div
-                      key={cp.commit_hash}
-                      onClick={() => setSelectedCheckpoint(cp)}
-                      className={`p-3.5 cursor-pointer transition flex flex-col gap-1.5 ${
-                        selectedCheckpoint?.commit_hash === cp.commit_hash
-                          ? 'bg-cyan-500/10 border-l-2 border-cyan-400'
-                          : 'hover:bg-slate-800/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between font-mono text-xs">
-                        <span className="font-bold text-cyan-300 flex items-center gap-1">
-                          <GitCommit className="w-3.5 h-3.5" />
-                          {cp.short_hash}
-                        </span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
-                          cp.architectural_status === 'Healthy'
-                            ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/30'
-                            : cp.architectural_status === 'Drifting'
-                            ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
-                            : 'bg-rose-500/10 text-rose-300 border border-rose-500/30'
-                        }`}>
-                          {cp.architectural_status}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-200 line-clamp-1">{cp.message}</p>
-                      <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 mt-1">
-                        <span>{cp.date}</span>
-                        <span>Coupling: {cp.coupling_index}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                {/* SVG Commit Drift Evolution Graph */}
+                {report?.checkpoints && report.checkpoints.length > 0 && (
+                  <CommitDriftEvolutionGraph
+                    checkpoints={report.checkpoints}
+                    currentCoupling={report.current_coupling}
+                    couplingGrowthRate={report.coupling_growth_rate}
+                    blueprintName="Clean Architecture 4-Tier"
+                    onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
+                  />
+                )}
 
-                {/* Right Detail Pane */}
-                <div className="flex-1 p-6 overflow-y-auto space-y-6 bg-slate-900/30">
-                  {selectedCheckpoint ? (
-                    <>
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-lg font-bold text-white font-mono">{selectedCheckpoint.short_hash}</h3>
-                            <span className={`px-2 py-0.5 text-xs font-mono rounded font-bold ${
-                              selectedCheckpoint.architectural_status === 'Healthy'
+                {/* Commit History Snapshots Browser */}
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider font-mono flex items-center gap-2">
+                    <GitCommit className="w-4 h-4 text-cyan-400" />
+                    <span>Commit History Snapshot Inspection</span>
+                  </h3>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {report?.checkpoints?.map((cp) => (
+                      <div
+                        key={cp.commit_hash}
+                        onClick={() => setSelectedCheckpoint(cp)}
+                        className={`p-3.5 rounded-xl border cursor-pointer transition flex flex-col gap-2 ${
+                          selectedCheckpoint?.commit_hash === cp.commit_hash
+                            ? 'bg-cyan-950/30 border-cyan-500/60 shadow-lg shadow-cyan-950/40'
+                            : 'bg-slate-950/40 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-mono text-xs">
+                          <span className="font-bold text-cyan-300">{cp.short_hash}</span>
+                          <span
+                            className={`text-[9px] px-2 py-0.5 rounded font-bold uppercase ${
+                              cp.architectural_status === 'Healthy'
                                 ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/30'
-                                : 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
-                            }`}>
-                              {selectedCheckpoint.architectural_status}
-                            </span>
-                          </div>
-                          <p className="text-sm text-slate-200 mt-1">{selectedCheckpoint.message}</p>
-                          <p className="text-xs font-mono text-slate-500 mt-1 flex items-center gap-2">
-                            <span>Author: {selectedCheckpoint.author}</span>
-                            <span>•</span>
-                            <span>Date: {selectedCheckpoint.date}</span>
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Snapshot Metrics Grid */}
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-mono text-xs">
-                        <div className="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl space-y-1">
-                          <span className="text-slate-500 text-[10px] uppercase">Files Count</span>
-                          <span className="text-lg font-bold text-slate-200 block">{selectedCheckpoint.file_count}</span>
-                        </div>
-                        <div className="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl space-y-1">
-                          <span className="text-slate-500 text-[10px] uppercase">Dependencies</span>
-                          <span className="text-lg font-bold text-purple-300 block">{selectedCheckpoint.dependency_count}</span>
-                        </div>
-                        <div className="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl space-y-1">
-                          <span className="text-slate-500 text-[10px] uppercase">Architectural Modules</span>
-                          <span className="text-lg font-bold text-cyan-300 block">{selectedCheckpoint.module_count}</span>
-                        </div>
-                        <div className="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl space-y-1">
-                          <span className="text-slate-500 text-[10px] uppercase">Coupling Index</span>
-                          <span className="text-lg font-bold text-amber-300 block">{selectedCheckpoint.coupling_index}</span>
-                        </div>
-                        <div className="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl space-y-1">
-                          <span className="text-slate-500 text-[10px] uppercase">Cyclomatic Avg</span>
-                          <span className="text-lg font-bold text-slate-300 block">{selectedCheckpoint.cyclomatic_avg}</span>
-                        </div>
-                        <div className="p-3.5 bg-slate-950/70 border border-slate-800 rounded-xl space-y-1">
-                          <span className="text-slate-500 text-[10px] uppercase">Circular Cycles</span>
-                          <span className={`text-lg font-bold block ${selectedCheckpoint.circular_cycles > 0 ? 'text-red-400' : 'text-emerald-300'}`}>
-                            {selectedCheckpoint.circular_cycles}
+                                : cp.architectural_status === 'Drifting'
+                                ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
+                                : 'bg-rose-500/10 text-rose-300 border border-rose-500/30'
+                            }`}
+                          >
+                            {cp.architectural_status}
                           </span>
                         </div>
+                        <p className="text-xs text-slate-200 line-clamp-1">{cp.message}</p>
+                        <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 pt-1 border-t border-slate-800/80">
+                          <span>{cp.date}</span>
+                          <span className="text-amber-400 font-bold">Coupling: {cp.coupling_index}</span>
+                        </div>
                       </div>
-                    </>
-                  ) : (
-                    <div className="h-full flex items-center justify-center text-slate-500 text-xs font-mono">
-                      Select a commit checkpoint to view architecture evolution snapshot
-                    </div>
-                  )}
+                    ))}
+                  </div>
                 </div>
               </>
             )}
+          </div>
+        ) : activeTab === 'expected_vs_actual' ? (
+          /* Expected vs. Actual Boundaries View */
+          <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-950/30 font-sans">
+            <ExpectedVsActualDiagram
+              layers={cleanArchReport?.layers || []}
+              violations={cleanArchReport?.violations || []}
+              blueprint={synthesis?.blueprint}
+              onSelectViolation={(v) => {
+                if (onSelectNode) onSelectNode(v.source_file);
+              }}
+              onOpenVerificationDialog={() => setIsVerificationOpen(true)}
+            />
           </div>
         ) : (
           /* Clean Architecture 4-Tier Blueprint View */
           <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar bg-slate-950/30 font-sans">
             {/* Blueprint Compliance Hero */}
-            <div className="p-5 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl flex items-center justify-between">
+            <div className="p-5 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-emerald-400" />
@@ -304,10 +317,15 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
               <div className="flex items-center gap-4">
                 <div className="text-right">
                   <span className="text-[10px] font-mono text-slate-500 uppercase block">Compliance Score</span>
-                  <span className={`text-2xl font-black font-mono ${
-                    (cleanArchReport?.compliance_score || 0) >= 80 ? 'text-emerald-400' :
-                    (cleanArchReport?.compliance_score || 0) >= 60 ? 'text-amber-400' : 'text-rose-400'
-                  }`}>
+                  <span
+                    className={`text-2xl font-black font-mono ${
+                      (cleanArchReport?.compliance_score || 0) >= 80
+                        ? 'text-emerald-400'
+                        : (cleanArchReport?.compliance_score || 0) >= 60
+                        ? 'text-amber-400'
+                        : 'text-rose-400'
+                    }`}
+                  >
                     {cleanArchReport?.compliance_score || 100}%
                   </span>
                 </div>
@@ -345,6 +363,13 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
                   <ShieldAlert className="w-4 h-4 text-rose-400" />
                   Detected Boundary Violations ({cleanArchReport?.violations?.length || 0})
                 </h4>
+                <button
+                  onClick={() => setIsVerificationOpen(true)}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-mono flex items-center gap-1.5 transition"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Customize & Verify Rules</span>
+                </button>
               </div>
 
               {cleanArchReport?.violations?.map((v) => (
@@ -355,11 +380,15 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
                   <div className="flex items-start justify-between gap-4">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 text-[10px] font-mono font-bold rounded uppercase border ${
-                          v.severity === 'critical' ? 'bg-red-500/20 text-red-300 border-red-500/40' :
-                          v.severity === 'high' ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' :
-                          'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                        }`}>
+                        <span
+                          className={`px-2 py-0.5 text-[10px] font-mono font-bold rounded uppercase border ${
+                            v.severity === 'critical'
+                              ? 'bg-red-500/20 text-red-300 border-red-500/40'
+                              : v.severity === 'high'
+                              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                              : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                          }`}
+                        >
                           {v.severity}
                         </span>
                         <span className="text-xs font-mono text-slate-300 font-semibold">{v.rule}</span>
@@ -449,6 +478,18 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
             )}
           </div>
         )}
+
+        {/* Interactive Architecture Verification Dialog Sub-Modal */}
+        <ArchitectureVerificationDialog
+          isOpen={isVerificationOpen}
+          onClose={() => setIsVerificationOpen(false)}
+          synthesis={synthesis}
+          onConfirmBlueprint={(bp) => {
+            if (synthesis) {
+              setSynthesis({ ...synthesis, blueprint: bp });
+            }
+          }}
+        />
       </div>
     </div>
   );
