@@ -78,7 +78,12 @@ class InvertedIndexWriter:
         }
         return doc_record, term_positions, doc_len
 
-    def build(self, chunks: list[CodeChunk]) -> IndexManifest:
+    def build(
+        self,
+        chunks: list[CodeChunk],
+        file_fingerprints: dict[str, dict[str, Any]] | None = None,
+        last_indexed_commit: Optional[str] = None,
+    ) -> IndexManifest:
         """Build a complete on-disk inverted index from ``chunks``."""
         self.index_dir.mkdir(parents=True, exist_ok=True)
         # Release any active mmap readers on this directory before overwriting
@@ -139,16 +144,20 @@ class InvertedIndexWriter:
             next_doc_id=doc_count,
             tombstones=[],
             file_to_doc_ids=file_to_doc_ids,
+            file_fingerprints=dict(file_fingerprints or {}),
+            last_indexed_commit=last_indexed_commit,
         )
         manifest.save(self.index_dir / "manifest.json")
         return manifest
 
-    def append_chunks(
+    def append_chunks_with_stats(
         self,
         chunks: list[CodeChunk],
         replace_files: set[str] | None = None,
-    ) -> IndexManifest:
-        """Incrementally append new/updated chunks to an existing on-disk index.
+        file_fingerprints: dict[str, dict[str, Any]] | None = None,
+        last_indexed_commit: Optional[str] = None,
+    ) -> tuple[IndexManifest, dict[str, Any]]:
+        """Incrementally append new/updated chunks and return ``(manifest, stats)``.
 
         Any existing documents belonging to files in ``replace_files`` (or the
         ``file_path``s of incoming ``chunks``) are tombstoned in ``manifest.json``,
@@ -158,7 +167,21 @@ class InvertedIndexWriter:
         """
         manifest_path = self.index_dir / "manifest.json"
         if not manifest_path.exists():
-            return self.build(chunks)
+            manifest = self.build(
+                chunks,
+                file_fingerprints=file_fingerprints,
+                last_indexed_commit=last_indexed_commit,
+            )
+            touched_terms: list[str] = []
+            with TermDictReader(self.index_dir) as term_reader:
+                touched_terms = [entry.term for entry in term_reader.iter_entries()]
+            return manifest, {
+                "docs_added": manifest.doc_count,
+                "docs_tombstoned": 0,
+                "terms_touched": manifest.term_count,
+                "terms_untouched": 0,
+                "touched_terms": touched_terms,
+            }
 
         manifest = IndexManifest.load(manifest_path)
 
@@ -242,6 +265,12 @@ class InvertedIndexWriter:
                     else:
                         merged_postings_by_term[term] = list(new_list)
 
+        touched_terms = sorted(merged_postings_by_term.keys())
+        terms_touched = len(touched_terms)
+        terms_untouched = sum(
+            1 for term in existing_entries if term not in merged_postings_by_term
+        )
+
         # Write phase: release any active mmap readers on this directory first,
         # then append new docs, append merged postings, and rewrite terms.dict.
         InvertedIndexReader.close_all_for_dir(self.index_dir)
@@ -270,6 +299,17 @@ class InvertedIndexWriter:
         total_tokens = max(0, manifest.total_tokens - removed_tokens + added_tokens)
         avg_doc_len = (total_tokens / live_doc_count) if live_doc_count > 0 else 0.0
 
+        updated_fingerprints = (
+            dict(file_fingerprints)
+            if file_fingerprints is not None
+            else dict(manifest.file_fingerprints)
+        )
+        updated_commit = (
+            last_indexed_commit
+            if last_indexed_commit is not None
+            else manifest.last_indexed_commit
+        )
+
         updated_manifest = IndexManifest(
             doc_count=doc_count,
             live_doc_count=live_doc_count,
@@ -279,9 +319,71 @@ class InvertedIndexWriter:
             next_doc_id=next_doc_id,
             tombstones=sorted(tombstones_set),
             file_to_doc_ids=updated_file_to_doc_ids,
+            file_fingerprints=updated_fingerprints,
+            last_indexed_commit=updated_commit,
         )
         updated_manifest.save(manifest_path)
-        return updated_manifest
+
+        stats: dict[str, Any] = {
+            "docs_added": len(new_docs),
+            "docs_tombstoned": len(newly_tombstoned),
+            "terms_touched": terms_touched,
+            "terms_untouched": terms_untouched,
+            "touched_terms": touched_terms,
+        }
+        return updated_manifest, stats
+
+    def append_chunks(
+        self,
+        chunks: list[CodeChunk],
+        replace_files: set[str] | None = None,
+        file_fingerprints: dict[str, dict[str, Any]] | None = None,
+        last_indexed_commit: Optional[str] = None,
+    ) -> IndexManifest:
+        """Incrementally append new/updated chunks to an existing on-disk index."""
+        manifest, _ = self.append_chunks_with_stats(
+            chunks,
+            replace_files=replace_files,
+            file_fingerprints=file_fingerprints,
+            last_indexed_commit=last_indexed_commit,
+        )
+        return manifest
+
+    def compact(self) -> IndexManifest:
+        """Rewrite the index from live documents only, reclaiming tombstones and dead bytes."""
+        manifest_path = self.index_dir / "manifest.json"
+        manifest = IndexManifest.load(manifest_path)
+        tombstones = set(manifest.tombstones)
+
+        live_chunks: list[CodeChunk] = []
+        with DocStoreReader(self.index_dir) as doc_reader:
+            for doc_id, doc in doc_reader.iter_docs():
+                if doc_id in tombstones:
+                    continue
+                live_chunks.append(
+                    CodeChunk(
+                        id=str(doc.get("id", f"doc::{doc_id}")),
+                        file_path=str(doc.get("file_path", "")),
+                        relative_path=str(doc.get("relative_path", "")),
+                        symbol_id=doc.get("symbol_id"),
+                        symbol_name=doc.get("symbol_name"),
+                        symbol_kind=doc.get("symbol_kind"),
+                        start_line=int(doc.get("start_line", 1)),
+                        end_line=int(doc.get("end_line", 1)),
+                        context_header=str(doc.get("context_header", "")),
+                        content=str(doc.get("content", "")),
+                        tokens_estimate=int(doc.get("tokens_estimate", 0)),
+                        language=str(doc.get("language", "unknown")),
+                    )
+                )
+
+        # Ensure all readers are closed before build() overwrites binary files.
+        InvertedIndexReader.close_all_for_dir(self.index_dir)
+        return self.build(
+            live_chunks,
+            file_fingerprints=manifest.file_fingerprints,
+            last_indexed_commit=manifest.last_indexed_commit,
+        )
 
 
 class InvertedIndexReader:
