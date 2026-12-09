@@ -1,4 +1,4 @@
-"""Command-line interface for Nous Persistent Inverted & Semantic Index (Phases 1–3).
+"""Command-line interface for Nous Persistent Inverted, Semantic & Hybrid Index (Phases 1–4).
 
 Usage:
     python -m app.retrieval.cli index <repo_path> [--index-dir <dir>]
@@ -10,6 +10,8 @@ Usage:
     python -m app.retrieval.cli embed-index <repo_path> [--provider auto|fastembed|hashing|api] [--index-dir <dir>]
     python -m app.retrieval.cli semantic-search <repo_path> <query> [--limit 5] [--ef-search 64] [--provider auto|fastembed|hashing|api] [--index-dir <dir>]
     python -m app.retrieval.cli benchmark-ann [--n-vectors 1500] [--dim 128] [--n-queries 50] [--k 10]
+    python -m app.retrieval.cli hybrid-search <repo_path> <query> [--method rrf|linear|lexical] [--limit 10] [--context-file <rel_path>] [--provider auto|fastembed|hashing] [--index-dir <dir>]
+    python -m app.retrieval.cli compare-fusion <repo_path> <query> [--limit 5] [--context-file <rel_path>] [--provider auto|fastembed|hashing] [--index-dir <dir>]
 """
 
 from __future__ import annotations
@@ -521,6 +523,231 @@ def cmd_benchmark_ann(args: argparse.Namespace) -> int:
     return 0
 
 
+def _build_graph_store_readonly(repo_path: str):
+    """Build an in-memory GraphStore for ``repo_path`` without touching on-disk indexes."""
+    if not os.path.exists(repo_path):
+        return None
+
+    from app.config import settings
+    from app.graph.graph_store import GraphStore
+    from app.parsers.factory import ParserFactory
+
+    abs_root = os.path.abspath(repo_path)
+    is_file = os.path.isfile(abs_root)
+    base_dir = os.path.dirname(abs_root) if is_file else abs_root
+    factory = ParserFactory()
+    file_asts = {}
+
+    def _parse(fpath: str) -> None:
+        try:
+            if os.stat(fpath).st_size > settings.MAX_FILE_SIZE_BYTES:
+                return
+            parser = factory.get_parser_for_file(fpath)
+            if not parser:
+                return
+            with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
+                content = fh.read()
+            rel_path = os.path.relpath(fpath, base_dir)
+            file_asts[fpath] = parser.parse_file(fpath, rel_path, content)
+        except Exception:
+            pass
+
+    if is_file:
+        _parse(abs_root)
+    else:
+        for dirpath, dirnames, filenames in os.walk(abs_root):
+            dirnames[:] = [
+                d for d in dirnames
+                if d not in settings.DEFAULT_IGNORE_DIRS and not d.startswith(".")
+            ]
+            for filename in filenames:
+                if Path(filename).suffix.lower() in settings.SUPPORTED_EXTENSIONS:
+                    _parse(os.path.join(dirpath, filename))
+
+    graph_store = GraphStore(base_dir)
+    graph_store.set_file_asts(file_asts)
+    return graph_store
+
+
+def _open_hybrid_components(
+    repo_path: str,
+    index_dir: Path,
+    provider_arg: str,
+):
+    from app.retrieval.embeddings import get_embedding_provider
+    from app.retrieval.fusion import HybridFusionEngine
+    from app.retrieval.inverted_index import InvertedIndexReader
+    from app.retrieval.semantic_index import SemanticIndex
+
+    lexical_reader = InvertedIndexReader.open(index_dir)
+    semantic_index = None
+    if (index_dir / "vector_manifest.json").is_file():
+        explicit_provider = (
+            None if provider_arg == "auto" else get_embedding_provider(provider_arg)
+        )
+        semantic_index = SemanticIndex.open(index_dir, provider=explicit_provider)
+
+    graph_store = _build_graph_store_readonly(repo_path)
+    engine = HybridFusionEngine(
+        lexical_reader=lexical_reader,
+        semantic_index=semantic_index,
+        graph_store=graph_store,
+    )
+    return engine, lexical_reader, semantic_index
+
+
+def cmd_hybrid_search(args: argparse.Namespace) -> int:
+    repo_path = os.path.abspath(args.repo_path)
+    index_dir = _resolve_index_dir(repo_path, args.index_dir)
+
+    if not (index_dir / "manifest.json").is_file():
+        print(
+            f"Error: no lexical index found at {index_dir}. "
+            f"Run 'python -m app.retrieval.cli index \"{args.repo_path}\"' first.",
+            file=sys.stderr,
+        )
+        return 1
+
+    engine, lexical_reader, semantic_index = _open_hybrid_components(
+        repo_path, index_dir, args.provider
+    )
+    try:
+        response = engine.search(
+            query=args.query,
+            limit=args.limit,
+            method=args.method,
+            context_file_path=args.context_file,
+        )
+    finally:
+        lexical_reader.close()
+        if semantic_index is not None:
+            semantic_index.close()
+
+    sem_status = "on" if semantic_index is not None else "off"
+    print(
+        f'Hybrid Query: "{response.query}" | Method: {response.fusion_method} | '
+        f"Candidates: {response.total_candidates} | Semantic: {sem_status} | "
+        f"Time: {response.elapsed_ms:.2f} ms"
+    )
+    if args.context_file:
+        print(f"Context File: {args.context_file}")
+    print("-" * 78)
+
+    if not response.results:
+        print("No matching results.")
+        return 0
+
+    for rank, item in enumerate(response.results, start=1):
+        sym_label = item.symbol_name or "<file>"
+        if item.symbol_kind:
+            sym_label = f"{sym_label} ({item.symbol_kind})"
+        location = f"{item.relative_path}:{item.start_line}-{item.end_line}"
+        sig = item.signals
+        lex_part = (
+            f"Lexical #{sig.lexical_rank} (BM25 {sig.lexical_score:.2f})"
+            if sig.lexical_rank is not None
+            else "Lexical -"
+        )
+        sem_part = (
+            f"Semantic #{sig.semantic_rank} (cos {sig.semantic_score:.3f})"
+            if sig.semantic_rank is not None
+            else "Semantic -"
+        )
+        graph_part = (
+            f"Graph #{sig.graph_rank} ({sig.graph_distance}-hop, {sig.graph_score:.2f})"
+            if sig.graph_rank is not None
+            else "Graph -"
+        )
+        print(f"[{rank}] score={item.final_score:.5f} | {sym_label} | {location}")
+        print(f"    Signals: {lex_part} | {sem_part} | {graph_part}")
+        if item.explanation:
+            print(f"    Why    : {item.explanation}")
+        snippet = (item.snippet or "").strip()
+        if snippet:
+            for line in snippet.splitlines()[:2]:
+                print(f"    {line}")
+        print()
+
+    return 0
+
+
+def cmd_compare_fusion(args: argparse.Namespace) -> int:
+    repo_path = os.path.abspath(args.repo_path)
+    index_dir = _resolve_index_dir(repo_path, args.index_dir)
+
+    if not (index_dir / "manifest.json").is_file():
+        print(
+            f"Error: no lexical index found at {index_dir}. "
+            f"Run 'python -m app.retrieval.cli index \"{args.repo_path}\"' first.",
+            file=sys.stderr,
+        )
+        return 1
+
+    engine, lexical_reader, semantic_index = _open_hybrid_components(
+        repo_path, index_dir, args.provider
+    )
+    try:
+        res_lex = engine.search(
+            query=args.query,
+            limit=args.limit,
+            method="lexical",
+            context_file_path=args.context_file,
+        )
+        res_rrf = engine.search(
+            query=args.query,
+            limit=args.limit,
+            method="rrf",
+            context_file_path=args.context_file,
+        )
+        res_lin = engine.search(
+            query=args.query,
+            limit=args.limit,
+            method="linear",
+            context_file_path=args.context_file,
+        )
+    finally:
+        lexical_reader.close()
+        if semantic_index is not None:
+            semantic_index.close()
+
+    def _cell(results, idx: int) -> str:
+        if idx >= len(results):
+            return "-"
+        r = results[idx]
+        name = r.symbol_name or Path(r.relative_path).name
+        return f"{name} ({r.final_score:.4f})"
+
+    col_w = 30
+    print(f'Fusion A/B Comparison: "{args.query}" (top {args.limit})')
+    if args.context_file:
+        print(f"Context File: {args.context_file}")
+    print("=" * (8 + col_w * 3))
+    print(
+        f"{'Rank':<6} {'Lexical (BM25)':<{col_w}} "
+        f"{'RRF (3-Signal)':<{col_w}} {'Linear (3-Signal)':<{col_w}}"
+    )
+    print("-" * (8 + col_w * 3))
+    for i in range(args.limit):
+        print(
+            f"#{i + 1:<5} {_cell(res_lex.results, i):<{col_w}} "
+            f"{_cell(res_rrf.results, i):<{col_w}} {_cell(res_lin.results, i):<{col_w}}"
+        )
+    print("-" * (8 + col_w * 3))
+    print(
+        f"Latency: lexical={res_lex.elapsed_ms:.2f}ms | "
+        f"rrf={res_rrf.elapsed_ms:.2f}ms | linear={res_lin.elapsed_ms:.2f}ms"
+    )
+
+    lex_syms = {r.symbol_name for r in res_lex.results if r.symbol_name}
+    rrf_new = [r.symbol_name for r in res_rrf.results if r.symbol_name and r.symbol_name not in lex_syms]
+    lin_new = [r.symbol_name for r in res_lin.results if r.symbol_name and r.symbol_name not in lex_syms]
+    if rrf_new:
+        print(f"Surfaced by RRF (missed by lexical)   : {', '.join(rrf_new)}")
+    if lin_new:
+        print(f"Surfaced by Linear (missed by lexical): {', '.join(lin_new)}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.retrieval.cli",
@@ -707,6 +934,72 @@ def build_parser() -> argparse.ArgumentParser:
         help="Top-k neighbors for Recall@k (default: 10).",
     )
     p_bench.set_defaults(func=cmd_benchmark_ann)
+
+    p_hybrid = subparsers.add_parser(
+        "hybrid-search",
+        help="Run 3-signal hybrid search (Lexical BM25 + Semantic HNSW + Graph Proximity).",
+    )
+    p_hybrid.add_argument("repo_path", help="Path to the indexed repository.")
+    p_hybrid.add_argument("query", help="Search query string.")
+    p_hybrid.add_argument(
+        "--method",
+        choices=("rrf", "linear", "lexical"),
+        default="rrf",
+        help="Fusion algorithm (default: rrf).",
+    )
+    p_hybrid.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        help="Maximum number of results to display (default: 10).",
+    )
+    p_hybrid.add_argument(
+        "--context-file",
+        default=None,
+        help="Optional relative file path anchor for graph proximity scoring.",
+    )
+    p_hybrid.add_argument(
+        "--provider",
+        choices=("auto", "fastembed", "hashing"),
+        default="auto",
+        help="Embedding provider override (default: auto from vector_manifest.json).",
+    )
+    p_hybrid.add_argument(
+        "--index-dir",
+        default=None,
+        help="Override index directory (default: <repo_path>/.nous/index).",
+    )
+    p_hybrid.set_defaults(func=cmd_hybrid_search)
+
+    p_cmp = subparsers.add_parser(
+        "compare-fusion",
+        help="Side-by-side A/B comparison of lexical vs RRF vs linear fusion rankings.",
+    )
+    p_cmp.add_argument("repo_path", help="Path to the indexed repository.")
+    p_cmp.add_argument("query", help="Search query string.")
+    p_cmp.add_argument(
+        "--limit",
+        type=int,
+        default=5,
+        help="Top-k results per method (default: 5).",
+    )
+    p_cmp.add_argument(
+        "--context-file",
+        default=None,
+        help="Optional relative file path anchor for graph proximity scoring.",
+    )
+    p_cmp.add_argument(
+        "--provider",
+        choices=("auto", "fastembed", "hashing"),
+        default="auto",
+        help="Embedding provider override (default: auto from vector_manifest.json).",
+    )
+    p_cmp.add_argument(
+        "--index-dir",
+        default=None,
+        help="Override index directory (default: <repo_path>/.nous/index).",
+    )
+    p_cmp.set_defaults(func=cmd_compare_fusion)
 
     return parser
 
