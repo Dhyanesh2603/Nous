@@ -1,4 +1,4 @@
-"""Command-line interface for Nous Persistent Inverted, Semantic, Hybrid & DSL Search (Phases 1–5).
+"""Command-line interface for Nous Persistent Retrieval & Agentic Q&A Stack (Phases 1–6).
 
 Usage:
     python -m app.retrieval.cli index <repo_path> [--index-dir <dir>]
@@ -13,6 +13,7 @@ Usage:
     python -m app.retrieval.cli hybrid-search <repo_path> <query> [--method rrf|linear|lexical] [--limit 10] [--context-file <rel_path>] [--provider auto|fastembed|hashing] [--index-dir <dir>]
     python -m app.retrieval.cli compare-fusion <repo_path> <query> [--limit 5] [--context-file <rel_path>] [--provider auto|fastembed|hashing] [--index-dir <dir>]
     python -m app.retrieval.cli dsl-search <repo_path> <query> [--limit 10] [--index-dir <dir>]
+    python -m app.retrieval.cli ask <repo_path> <question> [--no-llm] [--max-steps 5] [--provider auto|fastembed|hashing] [--index-dir <dir>]
 """
 
 from __future__ import annotations
@@ -844,6 +845,87 @@ def cmd_dsl_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ask(args: argparse.Namespace) -> int:
+    repo_path = os.path.abspath(args.repo_path)
+    index_dir = _resolve_index_dir(repo_path, args.index_dir)
+
+    if not (index_dir / "manifest.json").is_file():
+        print(
+            f"Error: no lexical index found at {index_dir}. "
+            f"Run 'python -m app.retrieval.cli index \"{args.repo_path}\"' first.",
+            file=sys.stderr,
+        )
+        return 1
+
+    from app.retrieval.agent_qa import CodebaseQAAgent
+    from app.retrieval.embeddings import get_embedding_provider
+    from app.retrieval.inverted_index import InvertedIndexReader
+    from app.retrieval.semantic_index import SemanticIndex
+
+    lexical_reader = InvertedIndexReader.open(index_dir)
+    semantic_index = None
+    try:
+        if (index_dir / "vector_manifest.json").is_file():
+            explicit_provider = (
+                None if args.provider == "auto" else get_embedding_provider(args.provider)
+            )
+            semantic_index = SemanticIndex.open(index_dir, provider=explicit_provider)
+
+        graph_store = _build_graph_store_readonly(repo_path)
+        agent = CodebaseQAAgent(
+            lexical_reader=lexical_reader,
+            semantic_index=semantic_index,
+            graph_store=graph_store,
+        )
+        response = agent.ask(
+            args.question,
+            max_steps=args.max_steps,
+            use_llm=not args.no_llm,
+        )
+    finally:
+        lexical_reader.close()
+        if semantic_index is not None:
+            semantic_index.close()
+
+    print(
+        f'Question : "{response.question}"\n'
+        f"Intent   : {response.intent} | Retrieval Calls: {response.total_retrieval_calls} | "
+        f"Synthesis: {response.provider}/{response.model} | Time: {response.elapsed_ms:.2f} ms"
+    )
+    print()
+    print("RETRIEVAL TRACE")
+    print("=" * 78)
+    for step in response.trace:
+        hits_str = ", ".join(step.top_hits[:4]) if step.top_hits else "<none>"
+        print(
+            f"  Step {step.step_num} [{step.tool}] query={step.query!r} "
+            f"-> {step.num_hits} hit(s) ({step.elapsed_ms:.2f} ms)"
+        )
+        print(f"    Reason  : {step.reason}")
+        print(f"    Top Hits: {hits_str}")
+
+    print()
+    print("ANSWER")
+    print("=" * 78)
+    print(response.answer)
+
+    print()
+    print("CITATIONS")
+    print("=" * 78)
+    if not response.citations:
+        print("  (none)")
+    else:
+        for idx, c in enumerate(response.citations, start=1):
+            sym_label = c.symbol_name or "<file>"
+            if c.symbol_kind:
+                sym_label = f"{sym_label} ({c.symbol_kind})"
+            print(
+                f"  [{idx}] {sym_label} ({c.relative_path}:{c.start_line}-{c.end_line}) "
+                f"via {c.source_tool}"
+            )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.retrieval.cli",
@@ -1115,6 +1197,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override index directory (default: <repo_path>/.nous/index).",
     )
     p_dsl.set_defaults(func=cmd_dsl_search)
+
+    p_ask = subparsers.add_parser(
+        "ask",
+        help="Ask a codebase question using the multi-step agentic Retrieve -> Reason -> Respond loop.",
+    )
+    p_ask.add_argument("repo_path", help="Path to the indexed repository.")
+    p_ask.add_argument("question", help="Natural-language codebase question.")
+    p_ask.add_argument(
+        "--no-llm",
+        action="store_true",
+        help="Use deterministic citation-grounded synthesis instead of calling an LLM.",
+    )
+    p_ask.add_argument(
+        "--max-steps",
+        type=int,
+        default=5,
+        help="Maximum retrieval steps in the agent loop (default: 5).",
+    )
+    p_ask.add_argument(
+        "--provider",
+        choices=("auto", "fastembed", "hashing"),
+        default="auto",
+        help="Embedding provider override if a semantic index is present (default: auto).",
+    )
+    p_ask.add_argument(
+        "--index-dir",
+        default=None,
+        help="Override index directory (default: <repo_path>/.nous/index).",
+    )
+    p_ask.set_defaults(func=cmd_ask)
 
     return parser
 
