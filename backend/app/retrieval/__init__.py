@@ -35,6 +35,7 @@ from app.retrieval.query_dsl import (
     is_structured_query,
 )
 from app.retrieval.semantic_index import SemanticIndex, benchmark_ann_vs_bruteforce
+from app.retrieval.service import RetrievalService
 from app.retrieval.storage import (
     DOC_IDX_STRUCT,
     FORMAT_VERSION,
@@ -85,6 +86,7 @@ __all__ = [
     "PostingsReader",
     "PostingsWriter",
     "QueryFilter",
+    "RetrievalService",
     "RetrievalStep",
     "SemanticIndex",
     "SignalBreakdown",
