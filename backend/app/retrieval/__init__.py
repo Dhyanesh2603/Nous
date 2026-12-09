@@ -17,6 +17,17 @@ from app.retrieval.fusion import (
     compare_lexical_vs_fusion,
 )
 from app.retrieval.hnsw import HNSWIndex
+from app.retrieval.query_dsl import (
+    CodeQueryExecutor,
+    CodeQueryLexer,
+    CodeQueryParser,
+    DSLParseError,
+    DSLResultItem,
+    DSLSearchResponse,
+    ParsedCodeQuery,
+    QueryFilter,
+    is_structured_query,
+)
 from app.retrieval.semantic_index import SemanticIndex, benchmark_ann_vs_bruteforce
 from app.retrieval.storage import (
     DOC_IDX_STRUCT,
@@ -38,8 +49,14 @@ from app.retrieval.storage import (
 from app.retrieval.tokenizer import CodeTokenizer
 
 __all__ = [
+    "CodeQueryExecutor",
+    "CodeQueryLexer",
+    "CodeQueryParser",
     "CodeTokenizer",
     "DOC_IDX_STRUCT",
+    "DSLParseError",
+    "DSLResultItem",
+    "DSLSearchResponse",
     "DocStoreReader",
     "DocStoreWriter",
     "EmbeddingProvider",
@@ -54,9 +71,11 @@ __all__ = [
     "IndexManifest",
     "MAGIC",
     "OpenAICompatibleEmbeddingProvider",
+    "ParsedCodeQuery",
     "Posting",
     "PostingsReader",
     "PostingsWriter",
+    "QueryFilter",
     "SemanticIndex",
     "SignalBreakdown",
     "TermDictReader",
@@ -67,6 +86,7 @@ __all__ = [
     "compare_lexical_vs_fusion",
     "compute_file_fingerprint",
     "get_embedding_provider",
+    "is_structured_query",
     "pack_postings",
     "unpack_postings",
 ]
