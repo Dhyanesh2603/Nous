@@ -1,5 +1,11 @@
 """Persistent inverted index and retrieval engine for Nous."""
 
+from app.retrieval.agent_qa import (
+    AgentQAResponse,
+    CitedChunk,
+    CodebaseQAAgent,
+    RetrievalStep,
+)
 from app.retrieval.embeddings import (
     EmbeddingProvider,
     FastEmbedProvider,
@@ -49,10 +55,13 @@ from app.retrieval.storage import (
 from app.retrieval.tokenizer import CodeTokenizer
 
 __all__ = [
+    "AgentQAResponse",
+    "CitedChunk",
     "CodeQueryExecutor",
     "CodeQueryLexer",
     "CodeQueryParser",
     "CodeTokenizer",
+    "CodebaseQAAgent",
     "DOC_IDX_STRUCT",
     "DSLParseError",
     "DSLResultItem",
@@ -76,6 +85,7 @@ __all__ = [
     "PostingsReader",
     "PostingsWriter",
     "QueryFilter",
+    "RetrievalStep",
     "SemanticIndex",
     "SignalBreakdown",
     "TermDictReader",
