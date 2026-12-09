@@ -1,4 +1,4 @@
-"""Command-line interface for Nous Persistent Inverted, Semantic & Hybrid Index (Phases 1–4).
+"""Command-line interface for Nous Persistent Inverted, Semantic, Hybrid & DSL Search (Phases 1–5).
 
 Usage:
     python -m app.retrieval.cli index <repo_path> [--index-dir <dir>]
@@ -12,6 +12,7 @@ Usage:
     python -m app.retrieval.cli benchmark-ann [--n-vectors 1500] [--dim 128] [--n-queries 50] [--k 10]
     python -m app.retrieval.cli hybrid-search <repo_path> <query> [--method rrf|linear|lexical] [--limit 10] [--context-file <rel_path>] [--provider auto|fastembed|hashing] [--index-dir <dir>]
     python -m app.retrieval.cli compare-fusion <repo_path> <query> [--limit 5] [--context-file <rel_path>] [--provider auto|fastembed|hashing] [--index-dir <dir>]
+    python -m app.retrieval.cli dsl-search <repo_path> <query> [--limit 10] [--index-dir <dir>]
 """
 
 from __future__ import annotations
@@ -748,6 +749,101 @@ def cmd_compare_fusion(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dsl_search(args: argparse.Namespace) -> int:
+    from app.retrieval.inverted_index import InvertedIndexReader
+    from app.retrieval.query_dsl import (
+        CodeQueryExecutor,
+        CodeQueryParser,
+        DSLParseError,
+    )
+
+    # Validate DSL syntax upfront so syntax errors fail fast with clear diagnostics.
+    try:
+        parsed_preview = CodeQueryParser().parse(args.query)
+    except DSLParseError as exc:
+        print(f"DSL Syntax Error: {exc}", file=sys.stderr)
+        print(f"  Query: {args.query}", file=sys.stderr)
+        caret = " " * max(0, exc.position) + "^"
+        print(f"         {caret}", file=sys.stderr)
+        return 2
+
+    repo_path = os.path.abspath(args.repo_path)
+    index_dir = _resolve_index_dir(repo_path, args.index_dir)
+
+    if not (index_dir / "manifest.json").is_file():
+        print(
+            f"Error: no lexical index found at {index_dir}. "
+            f"Run 'python -m app.retrieval.cli index \"{args.repo_path}\"' first.",
+            file=sys.stderr,
+        )
+        return 1
+
+    lexical_reader = InvertedIndexReader.open(index_dir)
+    semantic_index = None
+    fusion_engine = None
+    try:
+        graph_store = _build_graph_store_readonly(repo_path)
+        # Only load semantic index / fusion engine when free-text ranking is needed.
+        if parsed_preview.free_text and (index_dir / "vector_manifest.json").is_file():
+            from app.retrieval.fusion import HybridFusionEngine
+            from app.retrieval.semantic_index import SemanticIndex
+
+            semantic_index = SemanticIndex.open(index_dir)
+            fusion_engine = HybridFusionEngine(
+                lexical_reader=lexical_reader,
+                semantic_index=semantic_index,
+                graph_store=graph_store,
+            )
+
+        executor = CodeQueryExecutor(
+            lexical_reader=lexical_reader,
+            graph_store=graph_store,
+            fusion_engine=fusion_engine,
+        )
+        response = executor.execute(args.query, limit=args.limit)
+    except DSLParseError as exc:
+        print(f"DSL Syntax Error: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        lexical_reader.close()
+        if semantic_index is not None:
+            semantic_index.close()
+
+    parsed = response.parsed_query
+    filter_summary = (
+        " AND ".join(f.format() for f in parsed.filters)
+        if parsed.filters
+        else "<none>"
+    )
+    print(f'DSL Query : "{response.raw_query}"')
+    print(f"Parsed AST: filters=[{filter_summary}] | free_text={parsed.free_text!r}")
+    print(
+        f"Matches   : {response.total_matches} | Showing: {len(response.results)} | "
+        f"Time: {response.elapsed_ms:.2f} ms"
+    )
+    print("-" * 78)
+
+    if not response.results:
+        print("No matching results.")
+        return 0
+
+    for rank, item in enumerate(response.results, start=1):
+        sym_label = item.symbol_name or "<file>"
+        if item.symbol_kind:
+            sym_label = f"{sym_label} ({item.symbol_kind})"
+        location = f"{item.relative_path}:{item.start_line}-{item.end_line}"
+        print(f"[{rank}] score={item.score:.4f} | {sym_label} | {location}")
+        if item.matched_constraints:
+            print(f"    Matched: {', '.join(item.matched_constraints)}")
+        snippet = (item.snippet or "").strip()
+        if snippet:
+            for line in snippet.splitlines()[:2]:
+                print(f"    {line}")
+        print()
+
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.retrieval.cli",
@@ -1000,6 +1096,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override index directory (default: <repo_path>/.nous/index).",
     )
     p_cmp.set_defaults(func=cmd_compare_fusion)
+
+    p_dsl = subparsers.add_parser(
+        "dsl-search",
+        help="Run a structured code DSL query (func:, lang:, calls:, called_by:, path:, kind:, imports:).",
+    )
+    p_dsl.add_argument("repo_path", help="Path to the indexed repository.")
+    p_dsl.add_argument("query", help="Structured DSL query string.")
+    p_dsl.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        help="Maximum number of results to display (default: 10).",
+    )
+    p_dsl.add_argument(
+        "--index-dir",
+        default=None,
+        help="Override index directory (default: <repo_path>/.nous/index).",
+    )
+    p_dsl.set_defaults(func=cmd_dsl_search)
 
     return parser
 
