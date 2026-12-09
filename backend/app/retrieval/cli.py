@@ -1,4 +1,4 @@
-"""Command-line interface for Nous Persistent Inverted Index (Phase 1 & Phase 2).
+"""Command-line interface for Nous Persistent Inverted & Semantic Index (Phases 1–3).
 
 Usage:
     python -m app.retrieval.cli index <repo_path> [--index-dir <dir>]
@@ -7,6 +7,9 @@ Usage:
     python -m app.retrieval.cli update <repo_path> [--mode auto|fs|git] [--index-dir <dir>] [--no-compact]
     python -m app.retrieval.cli compact <repo_path> [--index-dir <dir>]
     python -m app.retrieval.cli watch <repo_path> [--interval 1.0] [--index-dir <dir>]
+    python -m app.retrieval.cli embed-index <repo_path> [--provider auto|fastembed|hashing|api] [--index-dir <dir>]
+    python -m app.retrieval.cli semantic-search <repo_path> <query> [--limit 5] [--ef-search 64] [--provider auto|fastembed|hashing|api] [--index-dir <dir>]
+    python -m app.retrieval.cli benchmark-ann [--n-vectors 1500] [--dim 128] [--n-queries 50] [--k 10]
 """
 
 from __future__ import annotations
@@ -347,6 +350,177 @@ def cmd_watch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_embed_index(args: argparse.Namespace) -> int:
+    repo_path = os.path.abspath(args.repo_path)
+    if not os.path.exists(repo_path):
+        print(f"Error: repository path does not exist: {repo_path}", file=sys.stderr)
+        return 1
+
+    index_dir = _resolve_index_dir(repo_path, args.index_dir)
+
+    from app.retrieval.embeddings import get_embedding_provider
+    from app.retrieval.semantic_index import SemanticIndex
+    from app.scanner import RepoScanner
+
+    start = time.perf_counter()
+    scanner = RepoScanner(repo_path, index_dir=str(index_dir))
+    try:
+        scan_summary = scanner.scan_and_index()
+        chunks = list(scanner.search_engine.chunks)
+    finally:
+        scanner.search_engine.close()
+
+    provider = get_embedding_provider(args.provider)
+    sem_index = SemanticIndex(index_dir=index_dir, provider=provider)
+    try:
+        stats = sem_index.build(chunks)
+    finally:
+        sem_index.close()
+    total_ms = (time.perf_counter() - start) * 1000.0
+
+    vec_files = ("vector_manifest.json", "vectors.bin", "hnsw.bin", "semantic_docs.json")
+    vec_bytes = sum(
+        (index_dir / name).stat().st_size
+        for name in vec_files
+        if (index_dir / name).is_file()
+    )
+
+    print("Nous Semantic HNSW Index Built")
+    print("=" * 56)
+    print(f"Repository      : {repo_path}")
+    print(f"Index Directory : {index_dir}")
+    print(f"Files Parsed    : {scan_summary.get('total_files_parsed', 0)}")
+    print(f"Provider        : {stats['provider']} ({stats['model']})")
+    print(f"Dimensions      : {stats['dim']}")
+    print(f"Vectors Indexed : {stats['live_count']} (total: {stats['count']})")
+    print(
+        f"HNSW Graph      : M={stats['M']}, ef_construction={stats['ef_construction']}, "
+        f"ef_search={stats['ef_search']}, max_level={stats['max_level']}"
+    )
+    print(f"Vector Size     : {vec_bytes:,} bytes ({_format_bytes(vec_bytes)})")
+    print(f"Embed+Build     : {stats['elapsed_ms']:.2f} ms (total: {total_ms:.2f} ms)")
+    return 0
+
+
+def cmd_semantic_search(args: argparse.Namespace) -> int:
+    repo_path = os.path.abspath(args.repo_path)
+    index_dir = _resolve_index_dir(repo_path, args.index_dir)
+    manifest_path = index_dir / "vector_manifest.json"
+
+    if not manifest_path.is_file():
+        print(
+            f"Error: no semantic index found at {index_dir}. "
+            f"Run 'python -m app.retrieval.cli embed-index \"{args.repo_path}\"' first.",
+            file=sys.stderr,
+        )
+        return 1
+
+    from app.retrieval.embeddings import get_embedding_provider
+    from app.retrieval.semantic_index import SemanticIndex
+
+    explicit_provider = (
+        None if args.provider == "auto" else get_embedding_provider(args.provider)
+    )
+    sem_index = SemanticIndex.open(index_dir, provider=explicit_provider)
+    try:
+        start = time.perf_counter()
+        results = sem_index.search(
+            args.query,
+            limit=args.limit,
+            ef_search=args.ef_search,
+        )
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        prov_label = f"{sem_index.provider.provider_name} ({sem_index.provider.model_name})"
+    finally:
+        sem_index.close()
+
+    print(
+        f'Semantic Query: "{args.query}" | Showing: {len(results)} | '
+        f"ef_search={args.ef_search} | Time: {elapsed_ms:.2f} ms"
+    )
+    print(f"Provider: {prov_label}")
+    print("-" * 72)
+
+    if not results:
+        print("No matching results.")
+        return 0
+
+    for rank, (score, doc) in enumerate(results, start=1):
+        sym_name = doc.get("symbol_name") or "<file>"
+        sym_kind = doc.get("symbol_kind")
+        symbol_label = f"{sym_name} ({sym_kind})" if sym_kind else sym_name
+        rel_path = doc.get("relative_path") or doc.get("file_path") or ""
+        start_line = doc.get("start_line", 1)
+        end_line = doc.get("end_line", 1)
+        print(f"[{rank}] cosine={score:.4f} | {symbol_label} | {rel_path}:{start_line}-{end_line}")
+
+        snippet = (doc.get("content") or "").strip()
+        if snippet:
+            for line in snippet.splitlines()[:3]:
+                print(f"    {line}")
+        print()
+
+    return 0
+
+
+def cmd_benchmark_ann(args: argparse.Namespace) -> int:
+    import numpy as np
+
+    from app.retrieval.hnsw import HNSWIndex
+    from app.retrieval.semantic_index import benchmark_ann_vs_bruteforce
+
+    n_vectors = max(10, int(args.n_vectors))
+    dim = max(4, int(args.dim))
+    n_queries = max(1, int(args.n_queries))
+    k = min(max(1, int(args.k)), n_vectors)
+
+    rng = np.random.default_rng(42)
+    n_clusters = max(4, min(20, n_vectors // 30))
+    centers = rng.standard_normal((n_clusters, dim)).astype(np.float32)
+    cluster_ids = rng.integers(0, n_clusters, size=n_vectors)
+    vectors = centers[cluster_ids] + 0.35 * rng.standard_normal((n_vectors, dim)).astype(np.float32)
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    vectors = (vectors / np.where(norms > 1e-12, norms, 1.0)).astype(np.float32)
+
+    q_clusters = rng.integers(0, n_clusters, size=n_queries)
+    queries = centers[q_clusters] + 0.35 * rng.standard_normal((n_queries, dim)).astype(np.float32)
+    q_norms = np.linalg.norm(queries, axis=1, keepdims=True)
+    queries = (queries / np.where(q_norms > 1e-12, q_norms, 1.0)).astype(np.float32)
+
+    build_start = time.perf_counter()
+    hnsw = HNSWIndex(dim=dim, M=16, ef_construction=100, ef_search=64, seed=42)
+    hnsw.insert_batch(list(range(n_vectors)), vectors)
+    build_ms = (time.perf_counter() - build_start) * 1000.0
+
+    rows = benchmark_ann_vs_bruteforce(
+        hnsw,
+        queries,
+        k=k,
+        ef_search_values=(16, 32, 64, 128),
+    )
+
+    print("Nous Custom HNSW vs Exact Brute-Force Benchmark")
+    print("=" * 64)
+    print(
+        f"Dataset : {n_vectors:,} vectors x {dim}d | {n_queries} queries | "
+        f"k={k} | M=16, ef_construction=100"
+    )
+    print(f"Build   : {build_ms:.2f} ms (max_level={hnsw.max_level})")
+    print()
+    print(
+        f"{'ef_search':>10} {f'Recall@{k}':>12} {'HNSW (ms)':>12} "
+        f"{'Brute (ms)':>12} {'Speedup':>10}"
+    )
+    print("-" * 64)
+    for row in rows:
+        print(
+            f"{row['ef_search']:>10d} {row['recall_at_k']:>12.4f} "
+            f"{row['avg_hnsw_ms']:>12.4f} {row['avg_bruteforce_ms']:>12.4f} "
+            f"{row['speedup']:>9.2f}x"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.retrieval.cli",
@@ -454,6 +628,85 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override index directory (default: <repo_path>/.nous/index).",
     )
     p_watch.set_defaults(func=cmd_watch)
+
+    p_embed = subparsers.add_parser(
+        "embed-index",
+        help="Chunk a repository along AST boundaries, embed chunks, and build the HNSW index.",
+    )
+    p_embed.add_argument("repo_path", help="Path to the repository or file to embed.")
+    p_embed.add_argument(
+        "--provider",
+        choices=("auto", "fastembed", "hashing", "api"),
+        default="auto",
+        help="Embedding provider to use (default: auto).",
+    )
+    p_embed.add_argument(
+        "--index-dir",
+        default=None,
+        help="Override index directory (default: <repo_path>/.nous/index).",
+    )
+    p_embed.set_defaults(func=cmd_embed_index)
+
+    p_sem = subparsers.add_parser(
+        "semantic-search",
+        help="Run semantic ANN search over an existing on-disk HNSW index.",
+    )
+    p_sem.add_argument("repo_path", help="Path to the indexed repository.")
+    p_sem.add_argument("query", help="Natural-language or conceptual query.")
+    p_sem.add_argument(
+        "--limit",
+        type=int,
+        default=5,
+        help="Maximum number of results to display (default: 5).",
+    )
+    p_sem.add_argument(
+        "--ef-search",
+        type=int,
+        default=64,
+        help="HNSW beam width during search (default: 64).",
+    )
+    p_sem.add_argument(
+        "--provider",
+        choices=("auto", "fastembed", "hashing", "api"),
+        default="auto",
+        help="Embedding provider override (default: auto from vector_manifest.json).",
+    )
+    p_sem.add_argument(
+        "--index-dir",
+        default=None,
+        help="Override index directory (default: <repo_path>/.nous/index).",
+    )
+    p_sem.set_defaults(func=cmd_semantic_search)
+
+    p_bench = subparsers.add_parser(
+        "benchmark-ann",
+        help="Benchmark custom HNSW Recall@k and latency against exact brute-force cosine search.",
+    )
+    p_bench.add_argument(
+        "--n-vectors",
+        type=int,
+        default=1500,
+        help="Number of synthetic vectors to index (default: 1500).",
+    )
+    p_bench.add_argument(
+        "--dim",
+        type=int,
+        default=128,
+        help="Vector dimensionality (default: 128).",
+    )
+    p_bench.add_argument(
+        "--n-queries",
+        type=int,
+        default=50,
+        help="Number of benchmark queries (default: 50).",
+    )
+    p_bench.add_argument(
+        "--k",
+        type=int,
+        default=10,
+        help="Top-k neighbors for Recall@k (default: 10).",
+    )
+    p_bench.set_defaults(func=cmd_benchmark_ann)
 
     return parser
 
