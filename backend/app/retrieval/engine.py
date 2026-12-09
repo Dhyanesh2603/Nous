@@ -79,7 +79,7 @@ class PersistentSearchEngine:
         if not q_stripped:
             return SearchResponse(query=query, total_matches=0, results=[])
 
-        if self._reader is None:
+        if self._reader is None or self._reader.is_closed:
             if not self.load_existing_index():
                 return SearchResponse(query=query, total_matches=0, results=[])
 

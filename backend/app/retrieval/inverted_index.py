@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import math
 import os
+import threading
+import weakref
 from pathlib import Path
 from typing import Any, Optional
 
@@ -79,6 +81,9 @@ class InvertedIndexWriter:
     def build(self, chunks: list[CodeChunk]) -> IndexManifest:
         """Build a complete on-disk inverted index from ``chunks``."""
         self.index_dir.mkdir(parents=True, exist_ok=True)
+        # Release any active mmap readers on this directory before overwriting
+        # binary files (required on Windows to prevent OSError Errno 22).
+        InvertedIndexReader.close_all_for_dir(self.index_dir)
 
         postings_by_term: dict[str, list[Posting]] = {}
         file_to_doc_ids: dict[str, list[int]] = {}
@@ -237,7 +242,10 @@ class InvertedIndexWriter:
                     else:
                         merged_postings_by_term[term] = list(new_list)
 
-        # Write phase: append new docs, append merged postings, rewrite terms.dict.
+        # Write phase: release any active mmap readers on this directory first,
+        # then append new docs, append merged postings, and rewrite terms.dict.
+        InvertedIndexReader.close_all_for_dir(self.index_dir)
+
         if new_docs:
             with DocStoreWriter(self.index_dir, append=True) as doc_writer:
                 for doc_id, doc_record in new_docs:
@@ -279,8 +287,12 @@ class InvertedIndexWriter:
 class InvertedIndexReader:
     """Memory-mapped reader and Okapi BM25 search engine over an on-disk index."""
 
+    _registry_lock = threading.Lock()
+    _active_readers: dict[Path, weakref.WeakSet[InvertedIndexReader]] = {}
+
     def __init__(self, index_dir: str | Path) -> None:
         self.index_dir = Path(index_dir)
+        self._resolved_dir = self.index_dir.resolve()
         self.manifest = IndexManifest.load(self.index_dir / "manifest.json")
         self._tombstones: set[int] = set(self.manifest.tombstones)
         self.tokenizer = CodeTokenizer()
@@ -297,6 +309,28 @@ class InvertedIndexReader:
         except Exception:
             self.close()
             raise
+
+        with self._registry_lock:
+            bucket = self._active_readers.get(self._resolved_dir)
+            if bucket is None:
+                bucket = weakref.WeakSet()
+                self._active_readers[self._resolved_dir] = bucket
+            bucket.add(self)
+
+    @property
+    def is_closed(self) -> bool:
+        """Return ``True`` if this reader's mmap handles have been closed."""
+        return self._closed
+
+    @classmethod
+    def close_all_for_dir(cls, index_dir: str | Path) -> None:
+        """Close all live ``InvertedIndexReader`` instances mapped to ``index_dir``."""
+        resolved = Path(index_dir).resolve()
+        with cls._registry_lock:
+            bucket = cls._active_readers.pop(resolved, None)
+            readers = list(bucket) if bucket is not None else []
+        for reader in readers:
+            reader.close()
 
     @classmethod
     def open(cls, index_dir: str | Path) -> InvertedIndexReader:
@@ -317,6 +351,12 @@ class InvertedIndexReader:
         if self.doc_store is not None:
             self.doc_store.close()
             self.doc_store = None
+        with self._registry_lock:
+            bucket = self._active_readers.get(self._resolved_dir)
+            if bucket is not None:
+                bucket.discard(self)
+                if len(bucket) == 0:
+                    self._active_readers.pop(self._resolved_dir, None)
 
     def __enter__(self) -> InvertedIndexReader:
         return self
