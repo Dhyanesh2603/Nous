@@ -12,8 +12,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.parsers.symbol_types import ASTSymbol, FileAST
+from app.retrieval.incremental import (
+    IncrementalIndexer,
+    IncrementalUpdateReport,
+    get_git_head,
+)
 from app.retrieval.inverted_index import InvertedIndexReader, InvertedIndexWriter
-from app.retrieval.storage import IndexManifest
+from app.retrieval.storage import IndexManifest, compute_file_fingerprint
 from app.search.chunker import ASTChunker, CodeChunk
 from app.search.hybrid_search import SearchResponse, SearchResultItem
 
@@ -49,8 +54,41 @@ class PersistentSearchEngine:
         for ast in file_asts.values():
             self.symbols.extend(ast.symbols)
 
+        file_fingerprints: dict[str, dict[str, Any]] = {}
+        for file_path, ast in file_asts.items():
+            if os.path.isfile(file_path):
+                rel_key = ast.relative_path.replace("\\", "/")
+                try:
+                    file_fingerprints[rel_key] = compute_file_fingerprint(file_path)
+                except OSError:
+                    pass
+
+        last_commit = get_git_head(self.root_dir)
         writer = InvertedIndexWriter(self.index_dir)
-        manifest = writer.build(self.chunks)
+        manifest = writer.build(
+            self.chunks,
+            file_fingerprints=file_fingerprints,
+            last_indexed_commit=last_commit,
+        )
+        self._reader = InvertedIndexReader.open(self.index_dir)
+        return manifest
+
+    def incremental_update(
+        self,
+        mode: str = "auto",
+        auto_compact: bool = True,
+    ) -> IncrementalUpdateReport:
+        """Run an incremental update on disk and reload the active reader."""
+        indexer = IncrementalIndexer(self.root_dir, index_dir=self.index_dir)
+        report = indexer.update(mode=mode, auto_compact=auto_compact)
+        self.load_existing_index()
+        return report
+
+    def compact(self) -> IndexManifest:
+        """Compact the on-disk index to reclaim tombstones and reopen the reader."""
+        self.close()
+        writer = InvertedIndexWriter(self.index_dir)
+        manifest = writer.compact()
         self._reader = InvertedIndexReader.open(self.index_dir)
         return manifest
 
