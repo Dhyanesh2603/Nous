@@ -48,7 +48,8 @@ dist-ssr/
 .DS_Store
 Thumbs.db
 
-# Nous Ingestion Caches
+# Nous Ingestion Caches & Persistent Indexes
+.nous/
 .cloned_repos/
 .file_uploads/
 backend/.cloned_repos/

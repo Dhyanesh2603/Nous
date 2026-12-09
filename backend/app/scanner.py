@@ -5,7 +5,7 @@ from app.config import settings
 from app.parsers.factory import ParserFactory
 from app.parsers.symbol_types import FileAST
 from app.graph.graph_store import GraphStore
-from app.search.hybrid_search import HybridSearchEngine
+from app.retrieval.engine import PersistentSearchEngine
 from app.analysis.metrics import CodeQualityAnalyzer
 from app.analysis.git_analytics import GitChurnAnalyzer
 from app.analysis.clone_detector import CodeCloneDetector
@@ -17,7 +17,7 @@ from app.facts.fact_store import FactStore
 
 
 class RepoScanner:
-    def __init__(self, root_dir: str):
+    def __init__(self, root_dir: str, index_dir: Optional[str] = None):
         self.root_dir = os.path.abspath(root_dir)
         self.is_single_file = os.path.isfile(self.root_dir)
         self.factory = ParserFactory()
@@ -26,7 +26,7 @@ class RepoScanner:
         # In single file mode, root_dir parent is used for path relativity
         base_dir = os.path.dirname(self.root_dir) if self.is_single_file else self.root_dir
         self.graph_store = GraphStore(base_dir)
-        self.search_engine = HybridSearchEngine(base_dir)
+        self.search_engine = PersistentSearchEngine(base_dir, index_dir=index_dir)
         self.analyzer = CodeQualityAnalyzer(self.graph_store)
         self.git_analyzer = GitChurnAnalyzer(base_dir, self.graph_store)
         self.clone_detector = CodeCloneDetector(self.graph_store)
