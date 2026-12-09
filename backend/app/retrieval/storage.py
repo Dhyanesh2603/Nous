@@ -9,6 +9,7 @@ Implements memory-mapped readers and sequential binary writers for:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import mmap
 import os
@@ -65,6 +66,8 @@ class IndexManifest:
     next_doc_id: int = 0
     tombstones: list[int] = field(default_factory=list)
     file_to_doc_ids: dict[str, list[int]] = field(default_factory=dict)
+    file_fingerprints: dict[str, dict[str, Any]] = field(default_factory=dict)
+    last_indexed_commit: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -78,6 +81,15 @@ class IndexManifest:
             "next_doc_id": self.next_doc_id,
             "tombstones": list(self.tombstones),
             "file_to_doc_ids": {k: list(v) for k, v in self.file_to_doc_ids.items()},
+            "file_fingerprints": {
+                str(k): {
+                    "mtime_ns": int(v.get("mtime_ns", 0)),
+                    "size": int(v.get("size", 0)),
+                    "sha256": str(v.get("sha256", "")),
+                }
+                for k, v in self.file_fingerprints.items()
+            },
+            "last_indexed_commit": self.last_indexed_commit,
         }
 
     @classmethod
@@ -90,6 +102,18 @@ class IndexManifest:
             raise ValueError(
                 f"Unsupported index format version: expected {FORMAT_VERSION}, got {version}"
             )
+        raw_fingerprints = data.get("file_fingerprints") or {}
+        file_fingerprints: dict[str, dict[str, Any]] = {
+            str(k): {
+                "mtime_ns": int(v.get("mtime_ns", 0)),
+                "size": int(v.get("size", 0)),
+                "sha256": str(v.get("sha256", "")),
+            }
+            for k, v in raw_fingerprints.items()
+            if isinstance(v, dict)
+        }
+        raw_commit = data.get("last_indexed_commit")
+        last_indexed_commit = str(raw_commit) if raw_commit is not None else None
         return cls(
             magic=magic,
             version=version,
@@ -104,6 +128,8 @@ class IndexManifest:
                 str(k): [int(doc_id) for doc_id in v]
                 for k, v in data.get("file_to_doc_ids", {}).items()
             },
+            file_fingerprints=file_fingerprints,
+            last_indexed_commit=last_indexed_commit,
         )
 
     def save(self, path: str | Path) -> None:
@@ -122,6 +148,21 @@ class IndexManifest:
         with open(Path(path), "r", encoding="utf-8") as fh:
             data = json.load(fh)
         return cls.from_dict(data)
+
+
+def compute_file_fingerprint(path: str | Path) -> dict[str, Any]:
+    """Compute a file fingerprint containing ``mtime_ns``, ``size``, and ``sha256``."""
+    target = Path(path)
+    stat = target.stat()
+    hasher = hashlib.sha256()
+    with open(target, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            hasher.update(chunk)
+    return {
+        "mtime_ns": int(stat.st_mtime_ns),
+        "size": int(stat.st_size),
+        "sha256": hasher.hexdigest(),
+    }
 
 
 def pack_postings(postings: list[Posting]) -> bytes:

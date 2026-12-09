@@ -13,6 +13,7 @@ from app.retrieval.storage import (
     TermDictReader,
     TermDictWriter,
     TermEntry,
+    compute_file_fingerprint,
     pack_postings,
     unpack_postings,
 )
@@ -32,6 +33,7 @@ __all__ = [
     "TermDictReader",
     "TermDictWriter",
     "TermEntry",
+    "compute_file_fingerprint",
     "pack_postings",
     "unpack_postings",
 ]
