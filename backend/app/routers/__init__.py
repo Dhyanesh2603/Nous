@@ -37,6 +37,7 @@ from app.routers.archaeology import router as archaeology_router
 from app.routers.memory import router as memory_router
 from app.routers.context_compiler import router as context_compiler_router
 from app.routers.analysts import router as analysts_router
+from app.routers.mcp import router as mcp_router
 
 __all__ = [
     "ingest_router",
@@ -78,5 +79,6 @@ __all__ = [
     "memory_router",
     "context_compiler_router",
     "analysts_router",
+    "mcp_router",
 ]
 
