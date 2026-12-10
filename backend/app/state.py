@@ -1,32 +1,119 @@
-from typing import Optional
+from __future__ import annotations
+
 import os
+import threading
+from typing import Any, Optional
+
 from app.scanner import RepoScanner
-from app.config import settings
+
 
 class AppState:
-    def __init__(self):
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
         self.scanner: Optional[RepoScanner] = None
         self.current_repo_path: Optional[str] = None
         self.is_indexing: bool = False
+        self._retrieval_service: Any = None
+        self._retrieval_scanner_id: Optional[int] = None
+        self._memory_store: Any = None
+        self._memory_store_root: Optional[str] = None
+
+    def _close_cached_resources_locked(self) -> None:
+        if self._retrieval_service is not None:
+            try:
+                self._retrieval_service.close()
+            except Exception:
+                pass
+            self._retrieval_service = None
+            self._retrieval_scanner_id = None
+        if self.scanner is not None:
+            try:
+                self.scanner.close()
+            except Exception:
+                pass
+        self._memory_store = None
+        self._memory_store_root = None
+
+    def get_retrieval_service(self) -> Any:
+        with self._lock:
+            if self.scanner is None:
+                return None
+            sid = id(self.scanner)
+            if self._retrieval_service is None or self._retrieval_scanner_id != sid:
+                if self._retrieval_service is not None:
+                    try:
+                        self._retrieval_service.close()
+                    except Exception:
+                        pass
+                from app.retrieval.service import RetrievalService
+
+                self._retrieval_service = RetrievalService(self.scanner)
+                self._retrieval_scanner_id = sid
+            return self._retrieval_service
+
+    def get_memory_store(self) -> Any:
+        with self._lock:
+            if self.scanner is None:
+                return None
+            base_dir = os.path.normcase(
+                os.path.abspath(
+                    getattr(
+                        self.scanner,
+                        "base_dir",
+                        getattr(self.scanner.search_engine, "root_dir", self.scanner.root_dir),
+                    )
+                )
+            )
+            if self._memory_store is None or self._memory_store_root != base_dir:
+                from app.memory.store import RepositoryMemoryStore
+
+                self._memory_store = RepositoryMemoryStore(base_dir)
+                self._memory_store_root = base_dir
+            return self._memory_store
 
     def load_repository(self, path: str) -> dict:
-        self.is_indexing = True
-        try:
-            norm_path = os.path.abspath(path)
-            if not os.path.exists(norm_path):
-                raise ValueError(f"Path does not exist: {norm_path}")
-                
-            self.scanner = RepoScanner(norm_path)
-            stats = self.scanner.scan_and_index()
-            self.current_repo_path = norm_path
-            return stats
-        finally:
+        with self._lock:
+            self.is_indexing = True
+            new_scanner: Optional[RepoScanner] = None
+            try:
+                norm_path = os.path.abspath(path)
+                if not os.path.exists(norm_path):
+                    raise ValueError(f"Path does not exist: {norm_path}")
+
+                # Release active mmap handles before building/overwriting index files on Windows
+                self._close_cached_resources_locked()
+                self.scanner = None
+
+                new_scanner = RepoScanner(norm_path)
+                stats = new_scanner.scan_and_index()
+                self.scanner = new_scanner
+                self.current_repo_path = norm_path
+                new_scanner = None
+                return stats
+            except Exception:
+                if new_scanner is not None:
+                    try:
+                        new_scanner.close()
+                    except Exception:
+                        pass
+                raise
+            finally:
+                self.is_indexing = False
+
+    def reset(self) -> None:
+        """Clears all in-memory repository caches, closes mmap handles, and stops watchers."""
+        with self._lock:
+            try:
+                from app.watcher import repo_watcher
+
+                if repo_watcher.is_watching:
+                    repo_watcher.stop_watching()
+            except Exception:
+                pass
+            self._close_cached_resources_locked()
+            self.scanner = None
+            self.current_repo_path = None
             self.is_indexing = False
 
-    def reset(self):
-        """Clears all in-memory repository caches, scanner, and active path."""
-        self.scanner = None
-        self.current_repo_path = None
-        self.is_indexing = False
 
 app_state = AppState()
