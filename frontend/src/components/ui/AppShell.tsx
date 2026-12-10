@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Network,
@@ -12,14 +12,17 @@ import {
   FolderGit2,
   Download,
   Sparkles,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Compass,
   Clock,
   Database,
   GitPullRequest,
   Radio,
   Eye,
+  Grid,
+  ChevronDown,
+  ShieldAlert,
+  Compass,
+  ArrowRight,
+  Trash2,
 } from 'lucide-react';
 import type { NousTheme } from '../../hooks/useTheme';
 
@@ -29,14 +32,48 @@ export type WorkspaceId =
   | 'context'
   | 'memory'
   | 'analysts'
-  | 'agents';
+  | 'agents'
+  | 'tools';
 
 export type DeepToolId =
-  | 'drift'
+  | 'graph_file'
+  | 'graph_frontend'
+  | 'graph_backend'
+  | 'graph_module'
+  | 'graph_symbol'
+  | 'architect_ai'
   | 'ripple'
+  | 'impact'
+  | 'sequence'
+  | 'drift'
+  | 'arch_style'
+  | 'rules'
+  | 'compare'
+  | 'archaeology'
+  | 'analytics'
   | 'history'
+  | 'playback'
+  | 'timeline'
+  | 'executive_report'
+  | 'tech_debt'
+  | 'dead_code'
+  | 'clones'
+  | 'refactoring'
+  | 'test_advisor'
+  | 'module_health'
+  | 'security'
+  | 'data_flow'
   | 'data'
-  | 'pr_docs';
+  | 'api_flow'
+  | 'api_mapper'
+  | 'dependencies'
+  | 'knowledge_graph'
+  | 'framework'
+  | 'pr_docs'
+  | 'code_review'
+  | 'migration'
+  | 'docs'
+  | 'platform_docs';
 
 interface AppShellProps {
   repoPath?: string;
@@ -54,29 +91,34 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-const PRIMARY_NAV: Array<{
+const DOCK_ITEMS: Array<{
   id: WorkspaceId;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'pulse', label: 'Pulse', icon: Activity },
+  { id: 'pulse', label: 'Overview', icon: Activity },
   { id: 'graph', label: 'Graph', icon: Network },
   { id: 'context', label: 'Context', icon: Layers },
   { id: 'memory', label: 'Memory', icon: Bookmark },
   { id: 'analysts', label: 'Analysts', icon: ShieldCheck },
-  { id: 'agents', label: 'Agents (MCP)', icon: Plug },
+  { id: 'agents', label: 'MCP', icon: Plug },
+  { id: 'tools', label: 'All Tools', icon: Grid },
 ];
 
-const DEEP_TOOLS: Array<{
+const QUICK_POPOVER_TOOLS: Array<{
   id: DeepToolId;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  desc: string;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
 }> = [
-  { id: 'drift', label: 'Drift & Rules', icon: ShieldCheck },
-  { id: 'ripple', label: 'Ripple & Impact', icon: Activity },
-  { id: 'history', label: 'History & Forensics', icon: Clock },
-  { id: 'data', label: 'Data & APIs', icon: Database },
-  { id: 'pr_docs', label: 'PR & Docs', icon: GitPullRequest },
+  { id: 'ripple', label: 'Ripple Simulator', desc: 'Cascading failure & contract radar', icon: Activity },
+  { id: 'drift', label: 'Clean Arch & Drift', desc: '4-tier boundaries & git coupling', icon: ShieldCheck },
+  { id: 'archaeology', label: 'Code Archaeology', desc: 'Origin commits & #HACK/#TODO flags', icon: Compass },
+  { id: 'security', label: 'Security SAST', desc: 'Secrets, injections & taint sinks', icon: ShieldAlert },
+  { id: 'data', label: 'Database & ERD', desc: 'Tables, foreign keys & schemas', icon: Database },
+  { id: 'dead_code', label: 'Dead Code & Clones', desc: 'Unreferenced symbols & cleanup', icon: Trash2 },
+  { id: 'history', label: 'Time Machine', desc: 'Step backward through git topology', icon: Clock },
+  { id: 'pr_docs', label: 'PR Impact Review', desc: 'Blast radius & PR review Markdown', icon: GitPullRequest },
 ];
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -94,11 +136,30 @@ export const AppShell: React.FC<AppShellProps> = ({
   onToggleTheme,
   children,
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
 
   const repoName = repoPath
     ? repoPath.split(/[/\\]/).filter(Boolean).pop() || 'Repository'
     : 'No Repository';
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
+        setToolsOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setToolsOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [toolsOpen]);
 
   return (
     <div
@@ -106,56 +167,53 @@ export const AppShell: React.FC<AppShellProps> = ({
         backgroundColor: 'var(--bg-canvas)',
         color: 'var(--text-primary)',
       }}
-      className="h-screen w-screen flex flex-col overflow-hidden"
+      className="h-screen w-screen flex flex-col overflow-hidden relative"
     >
-      {/* Top Bar (48px) */}
+      {/* Slim High-Contrast Top Telemetry Ribbon (52px) */}
       <header
         style={{
           backgroundColor: 'var(--bg-shell)',
           borderColor: 'var(--border-subtle)',
         }}
-        className="h-12 border-b px-3 flex items-center justify-between gap-3 shrink-0"
+        className="h-[52px] border-b px-4 flex items-center justify-between gap-3 shrink-0 z-30"
       >
-        {/* Left: Wordmark + Active Repo */}
-        <div className="flex items-center gap-2.5 min-w-0">
+        {/* Left: Brand + Active Repo Pill */}
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => onSelectWorkspace('pulse')}
-            className="flex items-center gap-2 px-1.5 py-1 rounded-md hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer shrink-0"
+            className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer shrink-0"
           >
             <span
               style={{
-                backgroundColor: 'var(--accent-primary)',
-                color: 'var(--text-inverse)',
+                background: 'var(--cta-bg)',
+                color: 'var(--cta-text)',
               }}
-              className="w-6 h-6 rounded flex items-center justify-center font-mono text-xs font-bold"
+              className="w-6 h-6 rounded-md flex items-center justify-center font-mono text-xs font-extrabold"
             >
               N
             </span>
-            <span className="text-sm font-semibold tracking-tight">Nous</span>
+            <span className="text-sm font-bold tracking-tight">Nous</span>
           </button>
-
-          <span style={{ color: 'var(--border-strong)' }} className="text-sm select-none">
-            /
-          </span>
 
           <button
             type="button"
             onClick={onOpenSwitchRepo}
-            title={repoPath || 'Switch Repository'}
+            title={`Switch repository (${repoPath || 'none'})`}
             style={{
               backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
+              borderColor: 'var(--border-default)',
               color: 'var(--text-primary)',
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono truncate max-w-[220px] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-mono font-medium truncate max-w-[230px] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
           >
             <FolderGit2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
             <span className="truncate">{repoName}</span>
+            <ChevronDown className="w-3 h-3 shrink-0" style={{ color: 'var(--text-muted)' }} />
           </button>
         </div>
 
-        {/* Center: Global Command Palette Trigger */}
+        {/* Center: Global Search & Ask Bar */}
         <button
           type="button"
           onClick={onOpenCommandPalette}
@@ -164,37 +222,120 @@ export const AppShell: React.FC<AppShellProps> = ({
             borderColor: 'var(--border-default)',
             color: 'var(--text-secondary)',
           }}
-          className="hidden md:flex items-center justify-between gap-4 w-full max-w-md px-3 py-1.5 rounded-md border text-xs hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          className="hidden md:flex items-center justify-between gap-4 w-full max-w-lg px-3.5 py-1.5 rounded-full border text-xs hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           <span className="flex items-center gap-2 truncate">
-            <Search className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Search code, run DSL, or ask Nous...</span>
+            <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+            <span className="truncate">Search code, run DSL, or ask Nous anything...</span>
           </span>
           <kbd
             style={{
               backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-muted)',
+              borderColor: 'var(--border-default)',
+              color: 'var(--text-primary)',
             }}
-            className="px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0"
+            className="px-2 py-0.5 rounded-full border text-[10px] font-mono shrink-0"
           >
             Ctrl K
           </kbd>
         </button>
 
-        {/* Right: Live Watch + Architect AI + Theme + Export */}
+        {/* Right: Tools Mega-Menu + Live Watch + Architect AI + Export + Theme */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <div className="relative" ref={toolsMenuRef}>
+            <button
+              type="button"
+              onClick={() => setToolsOpen((v) => !v)}
+              style={{
+                background: toolsOpen ? 'var(--cta-bg)' : 'var(--bg-surface)',
+                borderColor: toolsOpen ? 'var(--accent-primary)' : 'var(--border-default)',
+                color: toolsOpen ? 'var(--cta-text)' : 'var(--text-primary)',
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            >
+              <Grid className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Tools</span>
+              <ChevronDown className="w-3 h-3" />
+            </button>
+
+            {toolsOpen && (
+              <div
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-default)',
+                  boxShadow: '0 24px 56px rgba(0, 0, 0, 0.6)',
+                }}
+                className="absolute right-0 mt-2 w-[480px] max-w-[92vw] rounded-xl border p-3 z-50 space-y-2.5"
+              >
+                <div className="flex items-center justify-between px-1">
+                  <span
+                    style={{ color: 'var(--accent-primary)' }}
+                    className="text-[11px] font-mono font-semibold uppercase tracking-wider"
+                  >
+                    Quick Intelligence Tools
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      onSelectWorkspace('tools');
+                    }}
+                    style={{ color: 'var(--text-primary)' }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold hover:text-[var(--accent-primary)] cursor-pointer"
+                  >
+                    Browse all 38 tools <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {QUICK_POPOVER_TOOLS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setToolsOpen(false);
+                          onOpenDeepTool(item.id);
+                        }}
+                        style={{
+                          backgroundColor: 'var(--bg-inset)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                        className="flex items-start gap-2.5 p-2.5 rounded-lg border text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                      >
+                        <Icon
+                          className="w-4 h-4 shrink-0 mt-0.5"
+                          style={{ color: 'var(--accent-primary)' }}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold">{item.label}</div>
+                          <div
+                            style={{ color: 'var(--text-secondary)' }}
+                            className="text-[11px] leading-snug line-clamp-1"
+                          >
+                            {item.desc}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
           {onToggleWatch && (
             <button
               type="button"
               onClick={onToggleWatch}
               title="Toggle Live Filesystem Watch"
               style={{
-                backgroundColor: isWatching ? 'var(--accent-live-soft)' : 'transparent',
+                backgroundColor: isWatching ? 'var(--accent-live-soft)' : 'var(--bg-surface)',
                 borderColor: isWatching ? 'var(--accent-live)' : 'var(--border-subtle)',
                 color: isWatching ? 'var(--accent-live)' : 'var(--text-secondary)',
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-mono transition-colors cursor-pointer hover:text-[var(--text-primary)]"
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-mono font-medium transition-colors cursor-pointer hover:text-[var(--text-primary)]"
             >
               {isWatching ? <Radio className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
               <span>{isWatching ? 'Live' : 'Watch'}</span>
@@ -206,11 +347,10 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={onOpenArchitectAI}
             title="Architect AI (Ctrl+J)"
             style={{
-              backgroundColor: 'var(--accent-primary-soft)',
-              borderColor: 'color-mix(in srgb, var(--accent-primary) 35%, transparent)',
-              color: 'var(--accent-primary)',
+              background: 'var(--cta-bg)',
+              color: 'var(--cta-text)',
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">Architect AI</span>
@@ -221,10 +361,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={onOpenExport}
             title="Export Graph & Report"
             style={{
+              backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
+              color: 'var(--text-primary)',
             }}
-            className="p-1.5 rounded-md border hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="p-1.5 rounded-md border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
           </button>
@@ -235,128 +376,57 @@ export const AppShell: React.FC<AppShellProps> = ({
             title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
             aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
             style={{
+              backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
+              color: 'var(--text-primary)',
             }}
-            className="p-1.5 rounded-md border hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="p-1.5 rounded-md border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
         </div>
       </header>
 
-      {/* Body: Left Sidebar + Main Workspace */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        <aside
+      {/* Full-Width Workspace Slot */}
+      <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative">
+        {children}
+      </main>
+
+      {/* Floating Bottom Spatial Pill Dock */}
+      <nav
+        aria-label="Workspace Dock"
+        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none max-w-[95vw]"
+      >
+        <div
           style={{
-            backgroundColor: 'var(--bg-shell)',
-            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'var(--bg-dock)',
+            borderColor: 'var(--border-default)',
+            backdropFilter: 'blur(16px)',
+            boxShadow: '0 14px 42px rgba(0, 0, 0, 0.55)',
           }}
-          className={`${
-            collapsed ? 'w-14' : 'w-52'
-          } border-r flex flex-col justify-between py-3 shrink-0 transition-[width] duration-150`}
+          className="pointer-events-auto flex items-center gap-1 p-1.5 rounded-full border overflow-x-auto"
         >
-          <div className="flex-1 min-h-0 overflow-y-auto px-2 space-y-5">
-            {/* Primary 6 Workspaces */}
-            <nav aria-label="Primary Workspaces" className="space-y-0.5">
-              {!collapsed && (
-                <div
-                  style={{ color: 'var(--text-muted)' }}
-                  className="px-2.5 pb-1.5 text-[10px] font-mono uppercase tracking-wider"
-                >
-                  Workbench
-                </div>
-              )}
-              {PRIMARY_NAV.map((item) => {
-                const Icon = item.icon;
-                const active = activeWorkspace === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectWorkspace(item.id)}
-                    title={collapsed ? item.label : undefined}
-                    style={{
-                      backgroundColor: active ? 'var(--accent-primary-soft)' : 'transparent',
-                      color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                    }}
-                    className={`w-full flex items-center ${
-                      collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
-                    } py-2 rounded-md text-[13px] font-medium transition-colors cursor-pointer hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    {!collapsed && <span className="truncate">{item.label}</span>}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Deep Tools */}
-            <div
-              style={{ borderColor: 'var(--border-subtle)' }}
-              className="pt-4 border-t space-y-0.5"
-            >
-              {!collapsed && (
-                <div
-                  style={{ color: 'var(--text-muted)' }}
-                  className="px-2.5 pb-1.5 text-[10px] font-mono uppercase tracking-wider flex items-center gap-1.5"
-                >
-                  <Compass className="w-3 h-3" />
-                  Deep Tools
-                </div>
-              )}
-              {DEEP_TOOLS.map((tool) => {
-                const Icon = tool.icon;
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => onOpenDeepTool(tool.id)}
-                    title={collapsed ? tool.label : undefined}
-                    style={{ color: 'var(--text-secondary)' }}
-                    className={`w-full flex items-center ${
-                      collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
-                    } py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    {!collapsed && <span className="truncate">{tool.label}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Collapse Rail Button */}
-          <div
-            style={{ borderColor: 'var(--border-subtle)' }}
-            className="px-2 pt-2 border-t"
-          >
-            <button
-              type="button"
-              onClick={() => setCollapsed((c) => !c)}
-              title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-              style={{ color: 'var(--text-muted)' }}
-              className={`w-full flex items-center ${
-                collapsed ? 'justify-center' : 'gap-2 px-2.5'
-              } py-1.5 rounded-md text-xs hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer`}
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="w-4 h-4" />
-              ) : (
-                <>
-                  <PanelLeftClose className="w-4 h-4" />
-                  <span>Collapse</span>
-                </>
-              )}
-            </button>
-          </div>
-        </aside>
-
-        {/* Active Workspace Canvas */}
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-          {children}
-        </main>
-      </div>
+          {DOCK_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeWorkspace === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectWorkspace(item.id)}
+                style={{
+                  background: active ? 'var(--cta-bg)' : 'transparent',
+                  color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
+                }}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 };

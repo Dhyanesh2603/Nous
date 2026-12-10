@@ -29,6 +29,13 @@ def ingest_repository(req: IngestRequest):
     # 1. Handle Remote Git Repository URL
     if req.git_url or (req.path and git_cloner.is_git_url(req.path)):
         url_to_clone = req.git_url or req.path
+        # Release open Windows mmap handles if currently scanning a previously cloned repo
+        if app_state.current_repo_path:
+            try:
+                if Path(app_state.current_repo_path).resolve().is_relative_to(git_cloner.cache_dir.resolve()):
+                    app_state.reset()
+            except OSError:
+                pass
         try:
             cloned_dir, repo_name = git_cloner.clone_repository(url_to_clone, branch=req.branch)
             stats = app_state.load_repository(cloned_dir)

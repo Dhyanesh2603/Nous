@@ -42,7 +42,7 @@ export const UltimateModal: React.FC<UltimateModalProps> = ({
           subtitle={subtitle}
           actions={headerActions}
         />
-        <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto pb-24">{children}</div>
       </div>
     );
   }

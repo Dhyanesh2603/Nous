@@ -2,102 +2,110 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   Nous — Architectural Studio Design System
-   Dark Theme (Primary / Default) + Light Theme (Secondary)
+   Nous — High-Contrast Midnight Blue & Pure White Design System
+   Dark Theme (Primary / Default) + Crisp Blue-White Light Theme (Secondary)
    ========================================================================== */
 
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  accent-color: #E5A00D;
+  accent-color: #3b82f6;
 
   --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* 4-step warm carbon elevation */
-  --bg-canvas:        #0C0D10;
-  --bg-shell:         #111318;
-  --bg-surface:       #161920;
-  --bg-surface-hover: #1D212B;
-  --bg-inset:         #0E1015;
+  /* Crisp obsidian-black to midnight-slate surface hierarchy */
+  --bg-canvas:        #05070e;
+  --bg-shell:         #080c16;
+  --bg-surface:       #0e1424;
+  --bg-surface-hover: #151e34;
+  --bg-inset:         #070b14;
+  --bg-dock:          rgba(10, 15, 28, 0.92);
 
-  /* Crisp hairline borders */
-  --border-subtle:    #222631;
-  --border-default:   #2D3240;
-  --border-strong:    #3E4556;
+  /* Crisp neutral-white hairlines + vivid cobalt focus border */
+  --border-subtle:    rgba(226, 232, 240, 0.10);
+  --border-default:   rgba(226, 232, 240, 0.19);
+  --border-strong:    #60a5fa;
 
-  /* Text hierarchy */
-  --text-primary:     #ECEEF2;
-  --text-secondary:   #9BA3B4;
-  --text-muted:       #666F82;
-  --text-inverse:     #0C0D10;
+  /* Pure crisp white + clean neutral cool-white typography (no blue-tinted wash) */
+  --text-primary:     #ffffff;
+  --text-secondary:   #cbd5e1;
+  --text-muted:       #8896ab;
+  --text-inverse:     #ffffff;
 
-  /* Signature Amber + Live Teal */
-  --accent-primary:       #E5A00D;
-  --accent-primary-hover: #F0B429;
-  --accent-primary-soft:  rgba(229, 160, 13, 0.12);
-  --accent-live:          #2E9E8F;
-  --accent-live-soft:     rgba(46, 158, 143, 0.14);
+  /* Vivid Electric Sapphire Blue reserved strictly for focus, active states & CTAs */
+  --accent-primary:       #60a5fa;
+  --accent-primary-hover: #93c5fd;
+  --accent-primary-soft:  rgba(59, 130, 246, 0.16);
+  --cta-bg:               #2563eb;
+  --cta-text:             #ffffff;
+  --accent-live:          #34d399;
+  --accent-live-soft:     rgba(52, 211, 153, 0.15);
 
-  /* Semantic Status */
-  --status-pass:      #34C77B;
-  --status-pass-bg:   rgba(52, 199, 123, 0.12);
-  --status-warn:      #E5A00D;
-  --status-warn-bg:   rgba(229, 160, 13, 0.12);
-  --status-block:     #E55353;
-  --status-block-bg:  rgba(229, 83, 83, 0.13);
-  --status-info:      #5B9BF8;
-  --status-info-bg:   rgba(91, 155, 248, 0.12);
+  /* Crisp Semantic Status */
+  --status-pass:      #4ade80;
+  --status-pass-bg:   rgba(34, 197, 94, 0.15);
+  --status-warn:      #fbbf24;
+  --status-warn-bg:   rgba(245, 158, 11, 0.16);
+  --status-block:     #fb7185;
+  --status-block-bg:  rgba(244, 63, 94, 0.18);
+  --status-info:      #93c5fd;
+  --status-info-bg:   rgba(59, 130, 246, 0.16);
 
-  --dot-grid-color:   rgba(155, 163, 180, 0.14);
-  --scrollbar-thumb:  #353B4B;
-  --scrollbar-track:  #111318;
-  --backdrop-color:   rgba(8, 9, 12, 0.72);
+  --dot-grid-color:   rgba(226, 232, 240, 0.08);
+  --horizon-glow:     rgba(37, 99, 235, 0.11);
+  --scrollbar-thumb:  #29354d;
+  --scrollbar-track:  #070b14;
+  --backdrop-color:   rgba(3, 5, 11, 0.80);
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  accent-color: #B87400;
+  accent-color: #1d4ed8;
 
-  /* Warm architectural paper */
-  --bg-canvas:        #F7F6F2;
-  --bg-shell:         #EFECE6;
-  --bg-surface:       #FFFFFF;
-  --bg-surface-hover: #F4F2EC;
-  --bg-inset:         #F2F0EA;
+  /* Crisp white & royal-blue light surfaces */
+  --bg-canvas:        #f1f5fb;
+  --bg-shell:         #e6eef9;
+  --bg-surface:       #ffffff;
+  --bg-surface-hover: #edf4ff;
+  --bg-inset:         #f4f8fe;
+  --bg-dock:          rgba(255, 255, 255, 0.94);
 
-  /* Stone hairline borders */
-  --border-subtle:    #E5E2D9;
-  --border-default:   #D5D1C5;
-  --border-strong:    #B9B3A4;
+  /* High-contrast cobalt-slate borders */
+  --border-subtle:    #c7d9f2;
+  --border-default:   #9dbce8;
+  --border-strong:    #1d4ed8;
 
-  /* Ink text hierarchy */
-  --text-primary:     #17191E;
-  --text-secondary:   #4F5665;
-  --text-muted:       #7A8191;
-  --text-inverse:     #FFFFFF;
+  /* High-contrast navy-ink text */
+  --text-primary:     #051129;
+  --text-secondary:   #1e3a5f;
+  --text-muted:       #3b5984;
+  --text-inverse:     #ffffff;
 
-  /* Deep Ochre + Deep Teal */
-  --accent-primary:       #B87400;
-  --accent-primary-hover: #9C6200;
-  --accent-primary-soft:  rgba(184, 116, 0, 0.10);
-  --accent-live:          #1A7A6D;
-  --accent-live-soft:     rgba(26, 122, 109, 0.10);
+  /* Royal Blue + Emerald Live */
+  --accent-primary:       #1d4ed8;
+  --accent-primary-hover: #1e40af;
+  --accent-primary-soft:  rgba(29, 78, 216, 0.12);
+  --cta-bg:               #1d4ed8;
+  --cta-text:             #ffffff;
+  --accent-live:          #047857;
+  --accent-live-soft:     rgba(4, 120, 87, 0.12);
 
   /* Semantic Status */
-  --status-pass:      #15803D;
-  --status-pass-bg:   rgba(21, 128, 61, 0.10);
-  --status-warn:      #B45309;
-  --status-warn-bg:   rgba(180, 83, 9, 0.10);
-  --status-block:     #C81E1E;
-  --status-block-bg:  rgba(200, 30, 30, 0.10);
-  --status-info:      #1D4ED8;
-  --status-info-bg:   rgba(29, 78, 216, 0.10);
+  --status-pass:      #047857;
+  --status-pass-bg:   rgba(4, 120, 87, 0.12);
+  --status-warn:      #b45309;
+  --status-warn-bg:   rgba(180, 83, 9, 0.12);
+  --status-block:     #be123c;
+  --status-block-bg:  rgba(190, 18, 60, 0.12);
+  --status-info:      #1d4ed8;
+  --status-info-bg:   rgba(29, 78, 216, 0.12);
 
-  --dot-grid-color:   rgba(23, 25, 30, 0.12);
-  --scrollbar-thumb:  #C5C0B4;
-  --scrollbar-track:  #EFECE6;
-  --backdrop-color:   rgba(23, 25, 30, 0.42);
+  --dot-grid-color:   rgba(29, 78, 216, 0.10);
+  --horizon-glow:     rgba(37, 99, 235, 0.08);
+  --scrollbar-thumb:  #93b4e4;
+  --scrollbar-track:  #e6eef9;
+  --backdrop-color:   rgba(5, 17, 41, 0.45);
 }
 
 ::selection {
@@ -133,18 +141,16 @@ kbd,
   font-family: var(--font-mono);
 }
 
-/* Subtle architectural dot-grid (no neon glows) */
+/* Clean flat architectural canvas (zero gradients) */
 .nous-dot-grid {
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(var(--dot-grid-color) 1px, transparent 1px);
-  background-size: 24px 24px;
 }
 
 /* Native accessible modal dialog styling */
 dialog.nous-modal {
   padding: 0;
   border: 1px solid var(--border-default);
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   background: var(--bg-surface);
   color: var(--text-primary);
   max-width: min(92vw, 72rem);
@@ -164,6 +170,7 @@ dialog.nous-modal:modal {
 
 dialog.nous-modal::backdrop {
   background: var(--backdrop-color);
+  backdrop-filter: blur(6px);
   overscroll-behavior: contain;
 }
 
@@ -179,6 +186,26 @@ dialog.nous-modal::backdrop {
 
 .handle-dot:hover {
   transform: scale(1.35);
+}
+
+/* Theme-aware React Flow controls */
+.nous-rf-controls {
+  background-color: var(--bg-surface) !important;
+  border: 1px solid var(--border-default) !important;
+  border-radius: 0.5rem !important;
+  overflow: hidden;
+  box-shadow: none !important;
+}
+
+.nous-rf-controls button {
+  background-color: var(--bg-surface) !important;
+  border-bottom-color: var(--border-subtle) !important;
+  color: var(--text-primary) !important;
+  fill: var(--text-primary) !important;
+}
+
+.nous-rf-controls button:hover {
+  background-color: var(--bg-surface-hover) !important;
 }
 
 /* Accessible scrollbar styling */

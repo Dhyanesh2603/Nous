@@ -51,6 +51,11 @@ class ParserFactory:
                 return self.ripex_parser
 
         # Fallback to Tree-sitter parsers
+        return self.get_fallback_parser_for_file(file_path)
+
+    def get_fallback_parser_for_file(self, file_path: str) -> Optional[BaseASTParser]:
+        """Return the built-in native Tree-sitter / multi-language parser (bypassing RipEx)."""
+        ext = Path(file_path).suffix.lower()
         if ext in (".py", ".pyi"):
             return self._parsers["python"]
         elif ext in (".ts", ".mts", ".cts"):
@@ -63,7 +68,7 @@ class ParserFactory:
             return self._parsers["go"]
         elif ext in (".rs",):
             return self._parsers["rust"]
-            
+
         # Multi-Language parser for Vue, Svelte, Java, Kotlin, Swift, Dart, PHP, Ruby, SQL, HTML, CSS, etc.
         if ext in settings.SUPPORTED_EXTENSIONS:
             return self.multi_lang_parser

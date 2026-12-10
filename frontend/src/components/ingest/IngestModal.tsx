@@ -79,6 +79,7 @@ export const IngestModal: React.FC<IngestModalProps> = ({
       console.error('Local ingest error:', err);
       setErrorMsg(
         err?.response?.data?.detail ||
+          err?.message ||
           `Could not ingest path '${localPath}'. Please verify the folder or file path exists.`
       );
     } finally {
@@ -104,6 +105,7 @@ export const IngestModal: React.FC<IngestModalProps> = ({
       console.error('Git ingest error:', err);
       setErrorMsg(
         err?.response?.data?.detail ||
+          err?.message ||
           `Failed to clone git repository from '${gitUrl}'. Please verify the URL and network connection.`
       );
     } finally {
@@ -136,7 +138,9 @@ export const IngestModal: React.FC<IngestModalProps> = ({
     } catch (err: any) {
       console.error('File upload ingest error:', err);
       setErrorMsg(
-        err?.response?.data?.detail || `Failed to upload and parse '${selectedFile.name}'.`
+        err?.response?.data?.detail ||
+          err?.message ||
+          `Failed to upload and parse '${selectedFile.name}'.`
       );
     } finally {
       setIsScanning(false);

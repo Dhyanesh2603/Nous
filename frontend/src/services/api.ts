@@ -150,13 +150,15 @@ export const fetchFileContent = async (
   return res.data;
 };
 
+const INGEST_TIMEOUT_MS = 300000; // 5 min for large remote git clones & AST indexing
+
 export const ingestRepository = async (path: string): Promise<any> => {
-  const res = await api.post('/ingest', { path });
+  const res = await api.post('/ingest', { path }, { timeout: INGEST_TIMEOUT_MS });
   return res.data;
 };
 
 export const ingestGitRepository = async (gitUrl: string, branch?: string): Promise<any> => {
-  const res = await api.post('/ingest', { git_url: gitUrl, branch });
+  const res = await api.post('/ingest', { git_url: gitUrl, branch }, { timeout: INGEST_TIMEOUT_MS });
   return res.data;
 };
 
@@ -167,6 +169,7 @@ export const uploadFileForIngest = async (file: File): Promise<any> => {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
+    timeout: INGEST_TIMEOUT_MS,
   });
   return res.data;
 };
@@ -178,6 +181,7 @@ export const uploadZipForIngest = async (file: File): Promise<any> => {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
+    timeout: INGEST_TIMEOUT_MS,
   });
   return res.data;
 };

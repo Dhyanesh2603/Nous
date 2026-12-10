@@ -22,7 +22,6 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
   const [isExpanded, setIsExpanded] = useState(true);
   const [activeSector, setActiveSector] = useState<'all' | 'top' | 'mid' | 'bot'>('all');
 
-  // Jump to specific sectors of the graph (like selecting rows in a theatre)
   const jumpToSector = (sector: 'top' | 'mid' | 'bot' | 'all') => {
     setActiveSector(sector);
     const nodes = getNodes();
@@ -33,7 +32,6 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
       return;
     }
 
-    // Sort nodes based on layout direction
     const isHorizontal = layoutDirection === 'LR';
     const sorted = [...nodes].sort((a, b) => {
       const posA = isHorizontal ? a.position.x : a.position.y;
@@ -54,7 +52,6 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
     }
 
     if (targetNodes.length > 0) {
-      // Calculate center of target nodes
       const avgX =
         targetNodes.reduce((acc, n) => acc + (n.position.x || 0) + 130, 0) /
         targetNodes.length;
@@ -73,26 +70,43 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
 
   return (
     <div className="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-1.5 select-none font-mono">
-      {/* Interactive Minimap Widget Container */}
-      <div className="bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col w-64 transition-all duration-200">
-        {/* Radar Header & Sector Bar */}
-        <div className="px-3 py-2 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1.5 text-cyan-400 font-semibold">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span>
-            </span>
+      <div
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-default)',
+          color: 'var(--text-primary)',
+        }}
+        className="border rounded-xl overflow-hidden flex flex-col w-64 transition-all duration-200"
+      >
+        {/* Radar Header */}
+        <div
+          style={{
+            backgroundColor: 'var(--bg-shell)',
+            borderColor: 'var(--border-subtle)',
+          }}
+          className="px-3 py-2 border-b flex items-center justify-between text-xs"
+        >
+          <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--accent-primary)' }}>
             <Scan className="w-3.5 h-3.5" />
             <span className="text-[11px] tracking-wide">Viewport Radar</span>
           </div>
 
           <div className="flex items-center gap-1">
-            <span className="text-[10px] text-slate-400 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">
+            <span
+              style={{
+                backgroundColor: 'var(--bg-inset)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+              className="text-[10px] px-1.5 py-0.5 rounded border"
+            >
               {Math.round(zoom * 100)}%
             </span>
             <button
+              type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="p-1 text-slate-400 hover:text-slate-200 rounded transition"
+              style={{ color: 'var(--text-secondary)' }}
+              className="p-1 rounded hover:text-[var(--text-primary)] transition cursor-pointer"
               title={isExpanded ? 'Collapse Minimap' : 'Expand Minimap'}
             >
               {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
@@ -102,93 +116,86 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
 
         {isExpanded && (
           <>
-            {/* Theatre Sector Jump Selector */}
-            <div className="p-1.5 bg-slate-900/40 border-b border-slate-800/80 grid grid-cols-4 gap-1 text-[10px]">
-              <button
-                onClick={() => jumpToSector('top')}
-                className={`px-1.5 py-1 rounded transition text-center font-semibold truncate ${
-                  activeSector === 'top'
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                    : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
-                }`}
-                title="Focus on Entry / Ingress Sector"
-              >
-                Top
-              </button>
-              <button
-                onClick={() => jumpToSector('mid')}
-                className={`px-1.5 py-1 rounded transition text-center font-semibold truncate ${
-                  activeSector === 'mid'
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                    : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
-                }`}
-                title="Focus on Core Logic / Services Sector"
-              >
-                Mid
-              </button>
-              <button
-                onClick={() => jumpToSector('bot')}
-                className={`px-1.5 py-1 rounded transition text-center font-semibold truncate ${
-                  activeSector === 'bot'
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                    : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
-                }`}
-                title="Focus on Database / Storage Sector"
-              >
-                Base
-              </button>
-              <button
-                onClick={() => jumpToSector('all')}
-                className={`px-1.5 py-1 rounded transition text-center font-semibold flex items-center justify-center gap-0.5 ${
-                  activeSector === 'all'
-                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
-                    : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
-                }`}
-                title="Fit Full Graph Overview"
-              >
-                <Maximize2 className="w-2.5 h-2.5" />
-                <span>All</span>
-              </button>
+            {/* Sector Jump Bar */}
+            <div
+              style={{
+                backgroundColor: 'var(--bg-shell)',
+                borderColor: 'var(--border-subtle)',
+              }}
+              className="p-1.5 border-b grid grid-cols-4 gap-1 text-[10px]"
+            >
+              {(['top', 'mid', 'bot', 'all'] as const).map((sec) => {
+                const active = activeSector === sec;
+                const label = sec === 'top' ? 'Top' : sec === 'mid' ? 'Mid' : sec === 'bot' ? 'Base' : 'All';
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => jumpToSector(sec)}
+                    style={{
+                      backgroundColor: active ? 'var(--cta-bg)' : 'var(--bg-surface)',
+                      borderColor: active ? 'var(--cta-bg)' : 'var(--border-subtle)',
+                      color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
+                    }}
+                    className="px-1.5 py-1 rounded border text-center font-semibold flex items-center justify-center gap-0.5 cursor-pointer"
+                  >
+                    {sec === 'all' && <Maximize2 className="w-2.5 h-2.5" />}
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Pannable / Slidable MiniMap Area */}
-            <div className="relative w-full h-36 bg-slate-950 overflow-hidden cursor-crosshair">
-              {/* Subtle Theatre Sector Overlay Grid */}
-              <div className="absolute inset-0 pointer-events-none grid grid-rows-3 grid-cols-2 border border-slate-800/40 divide-y divide-x divide-slate-800/20 z-10 opacity-30">
-                <div></div><div></div>
-                <div></div><div></div>
-                <div></div><div></div>
-              </div>
-
-              {/* ReactFlow MiniMap with Pannable Viewport Lens */}
+            {/* MiniMap Area */}
+            <div
+              style={{ backgroundColor: 'var(--bg-inset)' }}
+              className="relative w-full h-36 overflow-hidden cursor-crosshair"
+            >
               <MiniMap
                 nodeColor={(node) => {
-                  if (node.type === 'moduleNode') return '#06b6d4';
-                  if (node.type === 'symbolNode') return '#10b981';
+                  if (node.type === 'moduleNode') return '#2563eb';
+                  if (node.type === 'symbolNode') return '#059669';
                   return '#64748b';
                 }}
-                nodeStrokeColor="#0f172a"
+                nodeStrokeColor="var(--border-default)"
                 nodeStrokeWidth={1}
                 nodeBorderRadius={3}
                 pannable={true}
                 zoomable={true}
-                maskColor="rgba(2, 6, 23, 0.72)"
-                maskStrokeColor="#06b6d4"
+                maskColor="var(--backdrop-color)"
+                maskStrokeColor="var(--accent-primary)"
                 maskStrokeWidth={2}
                 className="!m-0 !w-full !h-full !bg-transparent !border-0"
               />
 
-              {/* Interactive Help Tooltip */}
-              <div className="absolute bottom-1 right-2 z-10 pointer-events-none text-[9px] text-cyan-400/80 bg-slate-950/80 px-1 py-0.5 rounded">
+              <div
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--accent-primary)',
+                }}
+                className="absolute bottom-1 right-2 z-10 pointer-events-none text-[9px] px-1.5 py-0.5 rounded"
+              >
                 Drag frame to pan
               </div>
             </div>
 
-            {/* Viewport Zoom & Slider Controls */}
-            <div className="p-2 bg-slate-900/90 border-t border-slate-800 flex items-center justify-between gap-2 text-xs">
+            {/* Zoom Controls */}
+            <div
+              style={{
+                backgroundColor: 'var(--bg-shell)',
+                borderColor: 'var(--border-subtle)',
+              }}
+              className="p-2 border-t flex items-center justify-between gap-2 text-xs"
+            >
               <button
+                type="button"
                 onClick={() => zoomTo(zoom - 0.2, { duration: 200 })}
-                className="p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 hover:text-cyan-300 transition"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+                className="p-1 rounded border hover:text-[var(--accent-primary)] transition cursor-pointer"
                 title="Zoom Out"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
@@ -201,21 +208,33 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
                 step="0.05"
                 value={Math.min(2.0, Math.max(0.2, zoom))}
                 onChange={handleZoomSlider}
-                className="flex-1 accent-cyan-500 h-1 bg-slate-950 rounded-lg cursor-pointer"
+                className="flex-1 h-1 rounded-lg cursor-pointer"
                 title="Slide to Zoom Lens"
               />
 
               <button
+                type="button"
                 onClick={() => zoomTo(zoom + 0.2, { duration: 200 })}
-                className="p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 hover:text-cyan-300 transition"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+                className="p-1 rounded border hover:text-[var(--accent-primary)] transition cursor-pointer"
                 title="Zoom In"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
 
               <button
+                type="button"
                 onClick={() => fitView({ padding: 0.2, duration: 400 })}
-                className="p-1 rounded bg-slate-950 border border-slate-800 text-slate-400 hover:text-purple-300 transition"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+                className="p-1 rounded border hover:text-[var(--accent-primary)] transition cursor-pointer"
                 title="Recenter & Fit All"
               >
                 <Compass className="w-3.5 h-3.5" />
