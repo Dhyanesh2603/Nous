@@ -4,6 +4,7 @@ from typing import Optional, List, Dict, Any
 
 from app.state import app_state
 from app.analysis.ripple_simulator import RippleSimulatorEngine, RippleSimulationReport
+from app.retrieval.service import RetrievalService
 
 router = APIRouter(prefix="/api/analysis/ripple", tags=["Ripple Effect Simulator"])
 
@@ -12,6 +13,12 @@ class RippleSimulateRequest(BaseModel):
     target_id: str = Field(..., description="Target file path or symbol ID to mutate")
     target_type: str = Field("file", description="'file' or 'symbol'")
     change_type: str = Field("breaking", description="'breaking' (signature), 'behavioral' (logic), 'additive' (non-breaking)")
+
+
+class RippleExplainRequest(BaseModel):
+    target_id: str = Field(..., description="Target symbol name, symbol ID, or file path to explain")
+    change_type: str = Field("breaking", description="'breaking', 'behavioral', or 'additive'")
+    use_llm: bool = Field(False, description="Whether to synthesize explanation with configured LLM")
 
 
 @router.get("/targets")
@@ -41,3 +48,20 @@ def run_ripple_simulation(request: RippleSimulateRequest):
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Ripple simulation failed: {str(e)}")
+
+
+@router.post("/explain")
+def explain_ripple_impact(request: RippleExplainRequest) -> Dict[str, Any]:
+    """
+    Runs the multi-step Agentic Q&A layer to explain the ripple effect / blast radius
+    of changing ``target_id``, returning grounded citations and a visible retrieval trace.
+    """
+    if not app_state.scanner:
+        raise HTTPException(status_code=400, detail="No repository loaded in scanner")
+
+    with RetrievalService(app_state.scanner) as service:
+        return service.explain_ripple(
+            target_id=request.target_id,
+            change_type=request.change_type,
+            use_llm=request.use_llm,
+        )
