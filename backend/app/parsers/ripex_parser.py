@@ -45,10 +45,13 @@ class RipExASTParser(BaseASTParser):
         except Exception:
             return False
 
-    def parse_file(self, file_path: str, relative_path: str, content: str) -> FileAST:
-        # If file does not exist on disk yet, write temporary or pass directly
+    def run_raw(self, file_path: str, content: str) -> Dict[str, Any]:
+        """Run ripex.exe subprocess and return parsed JSON payload (thread-safe, pure stdlib)."""
         if not os.path.exists(file_path):
-            temp_path = os.path.join(os.path.dirname(self.binary_path), f"_tmp_ripex_{os.path.basename(file_path)}")
+            temp_path = os.path.join(
+                os.path.dirname(self.binary_path),
+                f"_tmp_ripex_{os.getpid()}_{os.path.basename(file_path)}",
+            )
             with open(temp_path, "w", encoding="utf-8") as tf:
                 tf.write(content)
             target_to_parse = temp_path
@@ -62,19 +65,32 @@ class RipExASTParser(BaseASTParser):
             cmd.extend(["--lang", self.language_mode])
 
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=3,
+            )
             if cleanup_temp and os.path.exists(target_to_parse):
                 os.remove(target_to_parse)
 
             if proc.returncode != 0 and not proc.stdout.strip():
                 raise RuntimeError(f"RipEx parse failed: {proc.stderr}")
 
-            payload = json.loads(proc.stdout)
-            return self._convert_ripex_payload_to_ast(file_path, relative_path, content, payload)
-        except Exception as e:
+            return json.loads(proc.stdout)
+        except Exception:
             if cleanup_temp and os.path.exists(target_to_parse):
-                os.remove(target_to_parse)
-            raise e
+                try:
+                    os.remove(target_to_parse)
+                except OSError:
+                    pass
+            raise
+
+    def parse_file(self, file_path: str, relative_path: str, content: str) -> FileAST:
+        payload = self.run_raw(file_path, content)
+        return self._convert_ripex_payload_to_ast(file_path, relative_path, content, payload)
 
     def _convert_ripex_payload_to_ast(
         self, file_path: str, relative_path: str, content: str, payload: Dict[str, Any]

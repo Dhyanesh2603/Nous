@@ -58,15 +58,24 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
     setIsScanning(true);
     setErrorMsg(null);
     setActivePhase(1);
-    setStatusMessage(`Cloning ${gitUrl.trim()}...`);
-    try {
+    setStatusMessage(`Cloning & parsing ${gitUrl.trim()}...`);
+    const phaseTimer = window.setTimeout(() => {
       setActivePhase(2);
+      setStatusMessage('Parsing ASTs, call graphs & building inverted index...');
+    }, 1500);
+    try {
       await ingestGitRepository(gitUrl.trim(), gitBranch.trim() || undefined);
+      window.clearTimeout(phaseTimer);
       setActivePhase(3);
       setStatusMessage('Index ready. Opening workbench...');
-      setTimeout(() => onIngestSuccess(), 300);
+      onIngestSuccess();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.detail || `Failed to clone repository from '${gitUrl}'.`);
+      window.clearTimeout(phaseTimer);
+      setErrorMsg(
+        err?.response?.data?.detail ||
+          err?.message ||
+          `Failed to clone repository from '${gitUrl}'.`
+      );
     } finally {
       setIsScanning(false);
     }
@@ -84,9 +93,13 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
       await ingestRepository(localPath.trim());
       setActivePhase(3);
       setStatusMessage('Index ready. Opening workbench...');
-      setTimeout(() => onIngestSuccess(), 300);
+      onIngestSuccess();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.detail || `Could not ingest path '${localPath}'.`);
+      setErrorMsg(
+        err?.response?.data?.detail ||
+          err?.message ||
+          `Could not ingest path '${localPath}'.`
+      );
     } finally {
       setIsScanning(false);
     }
@@ -108,9 +121,13 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
       }
       setActivePhase(3);
       setStatusMessage('Index ready. Opening workbench...');
-      setTimeout(() => onIngestSuccess(), 300);
+      onIngestSuccess();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.detail || `Upload failed for '${selectedFile.name}'.`);
+      setErrorMsg(
+        err?.response?.data?.detail ||
+          err?.message ||
+          `Upload failed for '${selectedFile.name}'.`
+      );
     } finally {
       setIsScanning(false);
     }
