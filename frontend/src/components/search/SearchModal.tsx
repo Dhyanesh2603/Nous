@@ -65,6 +65,10 @@ interface SearchModalProps {
   onOpenPRImpact?: () => void;
   onOpenRules?: () => void;
   onOpenIngest?: () => void;
+  onOpenContextCompiler?: () => void;
+  onOpenMemoryVault?: () => void;
+  onOpenAnalystsHub?: () => void;
+  onOpenMCPConnect?: () => void;
 }
 
 interface CommandAction {
@@ -171,6 +175,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onOpenPRImpact,
   onOpenRules,
   onOpenIngest,
+  onOpenContextCompiler,
+  onOpenMemoryVault,
+  onOpenAnalystsHub,
+  onOpenMCPConnect,
 }) => {
   const [activeTab, setActiveTab] = useState<ModalTab>('search');
   const [query, setQuery] = useState('');
@@ -198,6 +206,74 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const qaInputRef = useRef<HTMLInputElement>(null);
 
   const commandActions: CommandAction[] = [
+    ...(onOpenContextCompiler
+      ? [
+          {
+            id: 'open_context_compiler',
+            category: 'AI Intelligence' as const,
+            title: 'Context Compiler Studio',
+            subtitle: 'Compile token-budgeted AI agent context packs (80k -> 8k tokens)',
+            icon: Layers,
+            iconBg: 'bg-cyan-500/15',
+            iconColor: 'text-cyan-300',
+            action: () => {
+              onOpenContextCompiler();
+              onClose();
+            },
+          },
+        ]
+      : []),
+    ...(onOpenMemoryVault
+      ? [
+          {
+            id: 'open_memory_vault',
+            category: 'AI Intelligence' as const,
+            title: 'Repository Memory Vault',
+            subtitle: 'Browse & auto-mine Architecture, ADR, Bug & Hotspot memories',
+            icon: BookOpen,
+            iconBg: 'bg-amber-500/15',
+            iconColor: 'text-amber-300',
+            action: () => {
+              onOpenMemoryVault();
+              onClose();
+            },
+          },
+        ]
+      : []),
+    ...(onOpenMCPConnect
+      ? [
+          {
+            id: 'open_mcp_connect',
+            category: 'AI Intelligence' as const,
+            title: 'MCP Agent Connect & Live Playground',
+            subtitle: 'Connect Claude Code, Cursor, VS Code & Gemini CLI via 7 MCP tools',
+            icon: Terminal,
+            iconBg: 'bg-violet-500/15',
+            iconColor: 'text-violet-300',
+            action: () => {
+              onOpenMCPConnect();
+              onClose();
+            },
+          },
+        ]
+      : []),
+    ...(onOpenAnalystsHub
+      ? [
+          {
+            id: 'open_analysts_hub',
+            category: 'Diagnostics' as const,
+            title: 'Autonomous Software Analysts Hub',
+            subtitle: 'Run all 5 specialist analysts for a PASS/WARN/BLOCK verdict',
+            icon: ShieldCheck,
+            iconBg: 'bg-emerald-500/15',
+            iconColor: 'text-emerald-300',
+            action: () => {
+              onOpenAnalystsHub();
+              onClose();
+            },
+          },
+        ]
+      : []),
     {
       id: 'view_dashboard',
       category: 'Navigation',
@@ -601,6 +677,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Nous Search, Code DSL and Agentic Q&A"
         className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col font-sans"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}

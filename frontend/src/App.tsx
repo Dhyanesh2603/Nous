@@ -468,6 +468,10 @@ export function App() {
             setIngestModalTab('local');
             setIsIngestModalOpen(true);
           }}
+          onOpenContextCompiler={() => setIsContextCompilerOpen(true)}
+          onOpenMemoryVault={() => setIsMemoryVaultOpen(true)}
+          onOpenAnalystsHub={() => setIsAnalystsHubOpen(true)}
+          onOpenMCPConnect={() => setIsMCPConnectOpen(true)}
         />
 
         {/* Sequence Diagram Modal */}

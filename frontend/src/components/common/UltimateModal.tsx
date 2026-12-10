@@ -86,31 +86,31 @@ export const UltimateModal: React.FC<UltimateModalProps> = ({
     >
       <div className="flex flex-col max-h-[90vh] bg-slate-950/95 backdrop-blur-xl rounded-2xl overflow-hidden border border-slate-800/90">
         {/* Header */}
-        <header className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-800/80 bg-gradient-to-r from-slate-950 via-slate-900/80 to-slate-950 shrink-0">
-          <div className="flex items-center gap-3.5 min-w-0">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-800/80 bg-gradient-to-r from-slate-950 via-slate-900/80 to-slate-950 shrink-0">
+          <div className="flex items-center gap-3.5 min-w-[260px] flex-1">
             {icon && (
               <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700/80 flex items-center justify-center shrink-0 shadow-inner">
                 {icon}
               </div>
             )}
             <div className="min-w-0">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 id={titleId} className="text-base font-bold text-slate-50 tracking-tight truncate">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 id={titleId} className="text-base font-bold text-slate-50 tracking-tight">
                   {title}
                 </h1>
                 {badge && (
-                  <span className="px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  <span className="px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 whitespace-nowrap">
                     {badge}
                   </span>
                 )}
               </div>
               {subtitle && (
-                <p className="text-xs text-slate-400 mt-0.5 truncate">{subtitle}</p>
+                <p className="text-xs text-slate-400 mt-0.5 line-clamp-2">{subtitle}</p>
               )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
             {headerActions}
             <button
               type="button"

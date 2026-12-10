@@ -276,7 +276,9 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
                   {pkg.budget_report.tokens_saved_pct}%
                 </div>
                 <div className="text-[11px] text-emerald-400/80">
-                  -{pkg.budget_report.tokens_saved.toLocaleString()} tokens eliminated
+                  {pkg.budget_report.tokens_saved > 0
+                    ? `-${pkg.budget_report.tokens_saved.toLocaleString()} tokens eliminated`
+                    : 'Compact repo — structured sections added'}
                 </div>
               </div>
 

@@ -204,7 +204,7 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onCl
                       <span className="text-[11px] font-mono text-slate-400">Grade {a.grade}</span>
                     </div>
                     <div className="text-[11px] text-slate-500 mt-1">
-                      {a.findings_count} findings · {a.elapsed_ms}ms
+                      {a.findings_count} {a.findings_count === 1 ? 'finding' : 'findings'} · {a.elapsed_ms}ms
                     </div>
                   </button>
                 );

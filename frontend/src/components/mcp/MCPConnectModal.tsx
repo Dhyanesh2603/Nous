@@ -146,7 +146,7 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
                       <button
                         type="button"
                         onClick={() => handleCopy(activeClientObj.cli_command!, 'cli')}
-                        className="flex items-center gap-1 text-xs text-cyan-300 hover:text-cyan-200 cursor-pointer"
+                        className="flex items-center gap-1 text-xs text-cyan-300 hover:text-cyan-200 cursor-pointer whitespace-nowrap shrink-0"
                       >
                         {copiedKey === 'cli' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                         {copiedKey === 'cli' ? 'Copied' : 'Copy'}
@@ -171,7 +171,7 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
                     <button
                       type="button"
                       onClick={() => handleCopy(JSON.stringify(activeClientObj.config, null, 2), 'json')}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 text-xs text-cyan-300 hover:bg-slate-700 cursor-pointer"
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-xs text-cyan-300 hover:bg-slate-700 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {copiedKey === 'json' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                       {copiedKey === 'json' ? 'Copied JSON' : 'Copy JSON'}

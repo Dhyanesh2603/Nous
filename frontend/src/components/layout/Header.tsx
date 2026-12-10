@@ -129,10 +129,13 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Screen Switcher: Dashboard vs Architecture Graph */}
-          <div className="flex items-center rounded-lg bg-slate-900 border border-slate-800 p-0.5 ml-1 flex-shrink-0">
+          <div className="flex items-center rounded-lg bg-slate-900 border border-slate-800 p-0.5 ml-1 flex-shrink-0" role="tablist" aria-label="Workspace View">
             <button
+              type="button"
               onClick={() => onNavigateScreen('dashboard')}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md transition ${
+              aria-label="Overview Dashboard"
+              title="Overview Dashboard"
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer ${
                 activeScreen === 'dashboard'
                   ? 'bg-cyan-600 text-white font-semibold shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
@@ -142,8 +145,11 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="hidden sm:inline">Overview</span>
             </button>
             <button
+              type="button"
               onClick={() => onNavigateScreen('graph')}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md transition ${
+              aria-label="Architecture Graph Canvas"
+              title="Architecture Graph Canvas"
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer ${
                 activeScreen === 'graph'
                   ? 'bg-cyan-600 text-white font-semibold shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
