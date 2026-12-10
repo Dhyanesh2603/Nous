@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   X,
   Code2,
@@ -20,9 +20,32 @@ import {
   Terminal,
   BookOpen,
   Activity,
+  Search,
+  MessageSquareCode,
+  RefreshCw,
+  Cpu,
+  AlertTriangle,
+  FileCode2,
+  CheckCircle2,
 } from 'lucide-react';
-import type { SearchResultItem, SearchResponse, ViewMode } from '../../types';
-import { searchCodebase } from '../../services/api';
+import type {
+  SearchResultItem,
+  ViewMode,
+  FusionMethod,
+  FusedResult,
+  DSLResultItem,
+  SmartQueryResponse,
+  AgentQAResponse,
+  CitedChunk,
+  RetrievalIndexStatus,
+} from '../../types';
+import {
+  smartSearch,
+  askCodebaseQA,
+  getRetrievalIndexStatus,
+  triggerIncrementalIndexUpdate,
+  buildSemanticIndex,
+} from '../../services/api';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -46,13 +69,88 @@ interface SearchModalProps {
 
 interface CommandAction {
   id: string;
-  category: 'Navigation' | 'Diagnostics' | 'Export' | 'Repository' | 'Documentation' | 'AI Intelligence';
+  category:
+    | 'Navigation'
+    | 'Diagnostics'
+    | 'Export'
+    | 'Repository'
+    | 'Documentation'
+    | 'AI Intelligence';
   title: string;
   subtitle: string;
   icon: React.ComponentType<{ className?: string }>;
   iconBg: string;
   iconColor: string;
   action: () => void;
+}
+
+type ModalTab = 'search' | 'qa' | 'commands';
+
+const DSL_CHIPS = [
+  'func:',
+  'lang:python',
+  'calls:',
+  'called_by:',
+  'path:',
+  'kind:class',
+  'imports:',
+];
+
+const QA_STARTERS = [
+  'What would break if I change decode_token?',
+  'How does authentication flow in this codebase?',
+  'Which modules import jwt_utils?',
+];
+
+function fusedToSearchResult(item: FusedResult): SearchResultItem {
+  return {
+    id: item.chunk_id || String(item.doc_id),
+    symbol_name: item.symbol_name ?? undefined,
+    symbol_kind: item.symbol_kind ?? undefined,
+    file_path: item.file_path,
+    relative_path: item.relative_path,
+    start_line: item.start_line,
+    end_line: item.end_line,
+    matched_snippet: item.snippet,
+    context_header: item.context_header,
+    score: item.final_score,
+    match_type: item.fusion_method,
+    node_id: item.symbol_id || item.file_path || item.chunk_id,
+  };
+}
+
+function dslToSearchResult(item: DSLResultItem): SearchResultItem {
+  return {
+    id: item.chunk_id || String(item.doc_id),
+    symbol_name: item.symbol_name ?? undefined,
+    symbol_kind: item.symbol_kind ?? undefined,
+    file_path: item.file_path,
+    relative_path: item.relative_path,
+    start_line: item.start_line,
+    end_line: item.end_line,
+    matched_snippet: item.snippet,
+    context_header: item.context_header,
+    score: item.score,
+    match_type: 'dsl',
+    node_id: item.symbol_id || item.file_path || item.chunk_id,
+  };
+}
+
+function citationToSearchResult(c: CitedChunk): SearchResultItem {
+  return {
+    id: `citation-${c.doc_id}`,
+    symbol_name: c.symbol_name ?? undefined,
+    symbol_kind: c.symbol_kind ?? undefined,
+    file_path: c.relative_path,
+    relative_path: c.relative_path,
+    start_line: c.start_line,
+    end_line: c.end_line,
+    matched_snippet: c.snippet,
+    context_header: `${c.relative_path}:${c.start_line}-${c.end_line}`,
+    score: c.score,
+    match_type: c.source_tool,
+    node_id: c.relative_path,
+  };
 }
 
 export const SearchModal: React.FC<SearchModalProps> = ({
@@ -74,14 +172,31 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onOpenRules,
   onOpenIngest,
 }) => {
+  const [activeTab, setActiveTab] = useState<ModalTab>('search');
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResultItem[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [fusionMethod, setFusionMethod] = useState<FusionMethod>('rrf');
   const [selectedKind, setSelectedKind] = useState<string | undefined>(undefined);
+  const [smartResponse, setSmartResponse] = useState<SmartQueryResponse | null>(null);
+  const [searchError, setSearchError] = useState<{ detail: string; position?: number } | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
 
-  // Command palette actions catalog
+  // Index telemetry & maintenance actions
+  const [indexStatus, setIndexStatus] = useState<RetrievalIndexStatus | null>(null);
+  const [isUpdatingIndex, setIsUpdatingIndex] = useState(false);
+  const [isBuildingHnsw, setIsBuildingHnsw] = useState(false);
+  const [indexBanner, setIndexBanner] = useState<string | null>(null);
+
+  // Agentic Q&A state
+  const [qaQuestion, setQaQuestion] = useState('');
+  const [qaUseLlm, setQaUseLlm] = useState(false);
+  const [qaLoading, setQaLoading] = useState(false);
+  const [qaResponse, setQaResponse] = useState<AgentQAResponse | null>(null);
+  const [qaError, setQaError] = useState<string | null>(null);
+
+  const inputRef = useRef<HTMLInputElement>(null);
+  const qaInputRef = useRef<HTMLInputElement>(null);
+
   const commandActions: CommandAction[] = [
     {
       id: 'view_dashboard',
@@ -297,10 +412,42 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     },
   ];
 
-  const isCommandMode = query.startsWith('>') || !query.trim();
-  const cleanCmdQuery = query.startsWith('>') ? query.slice(1).trim().toLowerCase() : query.trim().toLowerCase();
+  const refreshIndexStatus = useCallback(async () => {
+    try {
+      const status = await getRetrievalIndexStatus();
+      setIndexStatus(status);
+    } catch {
+      setIndexStatus(null);
+    }
+  }, []);
 
-  const filteredCommands = isCommandMode && cleanCmdQuery
+  useEffect(() => {
+    if (isOpen) {
+      refreshIndexStatus();
+      setTimeout(() => {
+        if (activeTab === 'qa') {
+          qaInputRef.current?.focus();
+        } else {
+          inputRef.current?.focus();
+        }
+      }, 50);
+    } else {
+      setQuery('');
+      setSmartResponse(null);
+      setSearchError(null);
+      setSelectedIndex(0);
+      setIndexBanner(null);
+    }
+  }, [isOpen, activeTab, refreshIndexStatus]);
+
+  const effectiveCommandMode = activeTab === 'commands' || query.startsWith('>');
+  const cleanCmdQuery = query.startsWith('>')
+    ? query.slice(1).trim().toLowerCase()
+    : activeTab === 'commands'
+      ? query.trim().toLowerCase()
+      : '';
+
+  const filteredCommands = cleanCmdQuery
     ? commandActions.filter(
         (c) =>
           c.title.toLowerCase().includes(cleanCmdQuery) ||
@@ -309,237 +456,763 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       )
     : commandActions;
 
+  // Debounced smart query (Hybrid + DSL auto-routing)
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-    } else {
-      setQuery('');
-      setResults([]);
-      setSelectedIndex(0);
-    }
-  }, [isOpen]);
-
-  // Debounced search query for symbols
-  useEffect(() => {
-    if (!query.trim() || query.startsWith('>')) {
-      setResults([]);
+    if (activeTab !== 'search' || !query.trim() || query.startsWith('>')) {
+      setSmartResponse(null);
+      setSearchError(null);
       return;
     }
 
     const timer = setTimeout(() => {
       setIsLoading(true);
-      searchCodebase(query, 20, selectedKind)
-        .then((res: SearchResponse) => {
-          setResults(res.results || []);
+      setSearchError(null);
+      smartSearch(query, {
+        method: fusionMethod,
+        limit: 15,
+        kind: selectedKind,
+      })
+        .then((res) => {
+          setSmartResponse(res);
           setSelectedIndex(0);
         })
-        .catch((err: unknown) => console.error('Search failed:', err))
+        .catch((err: any) => {
+          const status = err?.response?.status;
+          const data = err?.response?.data;
+          if (status === 422 && data) {
+            const detail =
+              typeof data.detail === 'string'
+                ? data.detail
+                : data.detail?.detail || 'Invalid DSL syntax';
+            const pos =
+              typeof data.position === 'number'
+                ? data.position
+                : data.detail?.position;
+            setSearchError({ detail, position: pos });
+          } else {
+            setSearchError({
+              detail: data?.detail || 'Search failed — ensure a repository is loaded.',
+            });
+          }
+          setSmartResponse(null);
+        })
         .finally(() => setIsLoading(false));
-    }, 150);
+    }, 180);
 
     return () => clearTimeout(timer);
-  }, [query, selectedKind]);
+  }, [activeTab, query, fusionMethod, selectedKind]);
 
-  // Keyboard navigation
+  const handleUpdateIndex = async () => {
+    setIsUpdatingIndex(true);
+    setIndexBanner(null);
+    try {
+      const rep = await triggerIncrementalIndexUpdate('auto', true);
+      setIndexBanner(
+        `Incremental update (${rep.mode}): +${rep.files_added.length} / ~${rep.files_modified.length} / -${rep.files_deleted.length} files, ${rep.terms_touched} terms touched (${rep.elapsed_ms.toFixed(1)} ms)`
+      );
+      await refreshIndexStatus();
+    } catch (err: any) {
+      setIndexBanner(err?.response?.data?.detail || 'Incremental update failed.');
+    } finally {
+      setIsUpdatingIndex(false);
+    }
+  };
+
+  const handleBuildHnsw = async () => {
+    setIsBuildingHnsw(true);
+    setIndexBanner(null);
+    try {
+      const res = await buildSemanticIndex('auto');
+      setIndexBanner(
+        `HNSW built: ${res.live_count} vectors x ${res.dim}d (${res.provider}) in ${res.elapsed_ms.toFixed(0)} ms`
+      );
+      await refreshIndexStatus();
+    } catch (err: any) {
+      setIndexBanner(err?.response?.data?.detail || 'Semantic index build failed.');
+    } finally {
+      setIsBuildingHnsw(false);
+    }
+  };
+
+  const handleRunQA = async (questionOverride?: string) => {
+    const q = (questionOverride ?? qaQuestion).trim();
+    if (!q) return;
+    if (questionOverride !== undefined) setQaQuestion(q);
+    setQaLoading(true);
+    setQaError(null);
+    try {
+      const res = await askCodebaseQA(q, { max_steps: 5, use_llm: qaUseLlm });
+      setQaResponse(res);
+    } catch (err: any) {
+      setQaError(err?.response?.data?.detail || 'Agentic Q&A failed — ensure a repository is loaded.');
+    } finally {
+      setQaLoading(false);
+    }
+  };
+
+  const currentResultCount = effectiveCommandMode
+    ? filteredCommands.length
+    : smartResponse
+      ? smartResponse.results.length
+      : 0;
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    const totalItems = isCommandMode && !query.trim() ? filteredCommands.length : results.length;
+    if (e.key === 'Escape') {
+      onClose();
+      return;
+    }
+    if (activeTab === 'qa') return;
+
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev < totalItems - 1 ? prev + 1 : prev));
+      setSelectedIndex((prev) => (prev < currentResultCount - 1 ? prev + 1 : prev));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setSelectedIndex((prev) => (prev > 0 ? prev - 1 : prev));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (isCommandMode && !query.trim()) {
+      if (effectiveCommandMode) {
         filteredCommands[selectedIndex]?.action();
-      } else if (results[selectedIndex]) {
-        onSelectResult(results[selectedIndex]);
+      } else if (smartResponse && smartResponse.results[selectedIndex]) {
+        const raw = smartResponse.results[selectedIndex];
+        const mapped =
+          smartResponse.mode === 'dsl'
+            ? dslToSearchResult(raw as DSLResultItem)
+            : fusedToSearchResult(raw as FusedResult);
+        onSelectResult(mapped);
         onClose();
       }
-    } else if (e.key === 'Escape') {
-      onClose();
     }
+  };
+
+  const appendDslChip = (chip: string) => {
+    setActiveTab('search');
+    const trimmed = query.trim();
+    const next = trimmed ? `${trimmed} ${chip}` : chip;
+    setQuery(next);
+    setTimeout(() => inputRef.current?.focus(), 20);
   };
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-start justify-center pt-16 p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-start justify-center pt-10 p-4 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
-        className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col font-sans"
+        className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col font-sans"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        {/* Command Search Bar */}
-        <div className="p-4 border-b border-slate-800 flex items-center gap-3 bg-slate-950/50">
-          <Terminal className="w-5 h-5 text-cyan-400 flex-shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelectedIndex(0);
-            }}
-            placeholder="Type a symbol, file, or '>' for actions (e.g. 'Auth', '> export', '> audit')..."
-            className="flex-1 bg-transparent text-sm text-slate-100 placeholder-slate-500 outline-none font-mono"
-          />
-          {query && (
+        {/* Top Mode Switcher + Index Telemetry Strip */}
+        <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
             <button
-              onClick={() => setQuery('')}
-              className="p-1 rounded text-slate-400 hover:text-slate-200"
+              onClick={() => {
+                setActiveTab('search');
+                if (query.startsWith('>')) setQuery('');
+              }}
+              className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold flex items-center gap-1.5 transition ${
+                activeTab === 'search' && !query.startsWith('>')
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
             >
-              <X className="w-4 h-4" />
+              <Search className="w-3.5 h-3.5" />
+              Smart Search
             </button>
-          )}
-          <kbd className="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400 font-mono border border-slate-700">
-            ESC
-          </kbd>
+            <button
+              onClick={() => setActiveTab('qa')}
+              className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold flex items-center gap-1.5 transition ${
+                activeTab === 'qa'
+                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              <MessageSquareCode className="w-3.5 h-3.5" />
+              Agentic Q&amp;A
+            </button>
+            <button
+              onClick={() => setActiveTab('commands')}
+              className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold flex items-center gap-1.5 transition ${
+                activeTab === 'commands' || query.startsWith('>')
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              <Terminal className="w-3.5 h-3.5" />
+              Commands (&gt;)
+            </button>
+          </div>
+
+          {/* Live Index Status + Action Buttons */}
+          <div className="flex items-center gap-2 text-[11px] font-mono">
+            {indexStatus && (
+              <span className="text-slate-400 hidden sm:inline">
+                {indexStatus.live_doc_count} docs · {indexStatus.term_count} terms ·{' '}
+                {indexStatus.has_semantic_index ? (
+                  <span className="text-emerald-400">
+                    {indexStatus.semantic_vectors} HNSW vecs
+                  </span>
+                ) : (
+                  <span className="text-slate-500">HNSW off</span>
+                )}
+              </span>
+            )}
+            <button
+              onClick={handleUpdateIndex}
+              disabled={isUpdatingIndex}
+              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1 transition disabled:opacity-50"
+              title="Run Phase 2 Incremental Index Update"
+            >
+              <RefreshCw className={`w-3 h-3 ${isUpdatingIndex ? 'animate-spin' : ''}`} />
+              Update
+            </button>
+            <button
+              onClick={handleBuildHnsw}
+              disabled={isBuildingHnsw}
+              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 flex items-center gap-1 transition disabled:opacity-50"
+              title="Build Phase 3 Custom HNSW Semantic Index"
+            >
+              <Cpu className={`w-3 h-3 ${isBuildingHnsw ? 'animate-pulse' : ''}`} />
+              {isBuildingHnsw ? 'Building...' : 'Build HNSW'}
+            </button>
+          </div>
         </div>
 
-        {/* Content Mode: Quick Actions OR Symbol Results */}
-        {(!query.trim() || query.startsWith('>')) ? (
-          <div className="max-h-[26rem] overflow-y-auto p-2 space-y-1">
-            <div className="px-3 py-1.5 text-[11px] font-mono font-bold text-slate-500 uppercase tracking-wider">
-              Quick Actions & Navigation ({filteredCommands.length})
-            </div>
-            {filteredCommands.map((cmd, idx) => {
-              const Icon = cmd.icon;
-              const isSelected = idx === selectedIndex;
-              return (
-                <div
-                  key={cmd.id}
-                  onClick={cmd.action}
-                  className={`p-2.5 rounded-xl cursor-pointer transition border flex items-center justify-between gap-3 ${
-                    isSelected
-                      ? 'bg-slate-800/90 border-cyan-500/50 text-slate-100 shadow-md'
-                      : 'bg-slate-900/40 border-transparent text-slate-300 hover:bg-slate-800/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`p-2 rounded-xl ${cmd.iconBg} ${cmd.iconColor} border border-slate-700/50 flex-shrink-0`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-slate-100">{cmd.title}</span>
-                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700/60">
-                          {cmd.category}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 truncate">{cmd.subtitle}</p>
-                    </div>
-                  </div>
-                  <ArrowRight className={`w-4 h-4 flex-shrink-0 transition ${isSelected ? 'text-cyan-400 translate-x-0.5' : 'text-slate-600'}`} />
-                </div>
-              );
-            })}
+        {indexBanner && (
+          <div className="px-4 py-1.5 bg-cyan-950/40 border-b border-cyan-500/20 text-[11px] font-mono text-cyan-300 flex items-center justify-between">
+            <span>{indexBanner}</span>
+            <button
+              onClick={() => setIndexBanner(null)}
+              className="text-cyan-400 hover:text-cyan-200"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
-        ) : (
+        )}
+
+        {/* ==================== TAB 1 & 3: SMART SEARCH / COMMANDS ==================== */}
+        {activeTab !== 'qa' ? (
           <>
-            {/* Filter Pills for Symbol Search */}
-            <div className="px-4 py-2 border-b border-slate-800/80 bg-slate-950/20 flex items-center gap-2 text-xs font-mono">
-              <span className="text-slate-500 text-[11px]">Symbol Kind:</span>
-              {['all', 'function', 'class', 'method', 'interface'].map((kind) => {
-                const isSelected = (kind === 'all' && !selectedKind) || selectedKind === kind;
-                return (
-                  <button
-                    key={kind}
-                    onClick={() => setSelectedKind(kind === 'all' ? undefined : kind)}
-                    className={`px-2.5 py-0.5 rounded-full capitalize transition ${
-                      isSelected
-                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold'
-                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                    }`}
-                  >
-                    {kind}
-                  </button>
-                );
-              })}
+            {/* Omni-Search Input */}
+            <div className="p-4 border-b border-slate-800 flex items-center gap-3 bg-slate-950/50">
+              {effectiveCommandMode ? (
+                <Terminal className="w-5 h-5 text-amber-400 flex-shrink-0" />
+              ) : (
+                <Search className="w-5 h-5 text-cyan-400 flex-shrink-0" />
+              )}
+              <input
+                ref={inputRef}
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setQuery(val);
+                  if (val.startsWith('>') && activeTab !== 'commands') {
+                    setActiveTab('commands');
+                  }
+                  setSelectedIndex(0);
+                }}
+                placeholder={
+                  effectiveCommandMode
+                    ? "Filter commands (e.g. 'export', 'audit', 'ripple')..."
+                    : "Hybrid search or DSL (e.g. 'calls:decode_token lang:py', 'verify session', or '>' for commands)..."
+                }
+                className="flex-1 bg-transparent text-sm text-slate-100 placeholder-slate-500 outline-none font-mono"
+              />
+              {query && (
+                <button
+                  onClick={() => setQuery('')}
+                  className="p-1 rounded text-slate-400 hover:text-slate-200"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+              <kbd className="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400 font-mono border border-slate-700">
+                ESC
+              </kbd>
             </div>
 
-            {/* Results List */}
-            <div className="max-h-[24rem] overflow-y-auto p-2 space-y-1">
-              {isLoading ? (
-                <div className="p-8 text-center text-slate-500 text-xs font-mono">
-                  Searching AST & Reciprocal Rank Fusion index...
+            {effectiveCommandMode ? (
+              <div className="max-h-[26rem] overflow-y-auto p-2 space-y-1">
+                <div className="px-3 py-1.5 text-[11px] font-mono font-bold text-slate-500 uppercase tracking-wider">
+                  Quick Actions &amp; Navigation ({filteredCommands.length})
                 </div>
-              ) : results.length === 0 ? (
-                <div className="p-8 text-center text-slate-500 text-xs font-mono">
-                  No matching symbols or AST chunks found for &quot;{query}&quot;.
-                </div>
-              ) : (
-                results.map((result, idx) => {
+                {filteredCommands.map((cmd, idx) => {
+                  const Icon = cmd.icon;
                   const isSelected = idx === selectedIndex;
                   return (
                     <div
-                      key={result.id}
-                      onClick={() => {
-                        onSelectResult(result);
-                        onClose();
-                      }}
-                      className={`p-3 rounded-xl cursor-pointer transition border flex items-start justify-between gap-3 ${
+                      key={cmd.id}
+                      onClick={cmd.action}
+                      className={`p-2.5 rounded-xl cursor-pointer transition border flex items-center justify-between gap-3 ${
                         isSelected
                           ? 'bg-slate-800/90 border-cyan-500/50 text-slate-100 shadow-md'
                           : 'bg-slate-900/40 border-transparent text-slate-300 hover:bg-slate-800/50'
                       }`}
                     >
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 mt-0.5 flex-shrink-0">
-                          {result.symbol_kind === 'class' ? (
-                            <Layers className="w-4 h-4" />
-                          ) : (
-                            <Code2 className="w-4 h-4" />
-                          )}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`p-2 rounded-xl ${cmd.iconBg} ${cmd.iconColor} border border-slate-700/50 flex-shrink-0`}
+                        >
+                          <Icon className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-xs text-slate-100 font-mono truncate">
-                              {result.symbol_name || result.relative_path}
-                            </span>
-                            {result.symbol_kind && (
-                              <span className="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-slate-800 text-cyan-400 border border-slate-700">
-                                {result.symbol_kind}
-                              </span>
-                            )}
-                            <span className="text-[10px] font-mono text-slate-500">
-                              {result.match_type} match
+                            <span className="font-bold text-xs text-slate-100">{cmd.title}</span>
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700/60">
+                              {cmd.category}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
-                            {result.relative_path}:{result.start_line}
-                          </p>
-                          {result.matched_snippet && (
-                            <pre className="mt-1.5 p-2 bg-slate-950 rounded text-[11px] text-slate-300 font-mono overflow-x-auto border border-slate-800/60 max-h-20">
-                              <code>{result.matched_snippet}</code>
-                            </pre>
-                          )}
+                          <p className="text-[11px] text-slate-400 truncate">{cmd.subtitle}</p>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onCalculateBlastRadius(result.node_id);
-                            onClose();
-                          }}
-                          className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/20 transition border border-rose-500/30"
-                          title="Calculate Blast Radius"
-                        >
-                          <Zap className="w-3.5 h-3.5 fill-current" />
-                        </button>
-                      </div>
+                      <ArrowRight
+                        className={`w-4 h-4 flex-shrink-0 transition ${
+                          isSelected ? 'text-cyan-400 translate-x-0.5' : 'text-slate-600'
+                        }`}
+                      />
                     </div>
                   );
-                })
+                })}
+              </div>
+            ) : (
+              <>
+                {/* Fusion Method + Kind + Quick DSL Filter Chips */}
+                <div className="px-4 py-2 border-b border-slate-800/80 bg-slate-950/30 space-y-2 text-[11px] font-mono">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-slate-500">Fusion:</span>
+                      {(['rrf', 'linear', 'lexical'] as FusionMethod[]).map((m) => (
+                        <button
+                          key={m}
+                          onClick={() => setFusionMethod(m)}
+                          className={`px-2 py-0.5 rounded uppercase transition ${
+                            fusionMethod === m
+                              ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-semibold'
+                              : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                      <span className="text-slate-700 mx-1">|</span>
+                      <span className="text-slate-500">Kind:</span>
+                      {['all', 'function', 'class', 'method'].map((kind) => {
+                        const active = (kind === 'all' && !selectedKind) || selectedKind === kind;
+                        return (
+                          <button
+                            key={kind}
+                            onClick={() => setSelectedKind(kind === 'all' ? undefined : kind)}
+                            className={`px-2 py-0.5 rounded capitalize transition ${
+                              active
+                                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold'
+                                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                            }`}
+                          >
+                            {kind}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {smartResponse && (
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                            smartResponse.mode === 'dsl'
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                              : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                          }`}
+                        >
+                          {smartResponse.mode === 'dsl'
+                            ? 'DSL Query'
+                            : `Hybrid (${smartResponse.fusion_method})`}
+                        </span>
+                        <span className="text-slate-500">
+                          {smartResponse.elapsed_ms.toFixed(1)} ms
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Quick DSL Chips */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-slate-500">DSL:</span>
+                    {DSL_CHIPS.map((chip) => (
+                      <button
+                        key={chip}
+                        onClick={() => appendDslChip(chip)}
+                        className="px-2 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Inline DSL Syntax Error Banner */}
+                {searchError && (
+                  <div className="mx-4 mt-3 p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs font-mono text-rose-300 flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-semibold">
+                        {searchError.position !== undefined
+                          ? `DSL Syntax Error (pos ${searchError.position})`
+                          : 'Search Error'}
+                      </div>
+                      <div className="text-rose-200/90 mt-0.5">{searchError.detail}</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Search Results List */}
+                <div className="max-h-[24rem] overflow-y-auto p-2 space-y-1.5">
+                  {!query.trim() ? (
+                    <div className="p-8 text-center text-slate-400 text-xs font-mono space-y-2">
+                      <p className="text-slate-300 font-semibold">
+                        Unified Hybrid Fusion (BM25 + HNSW + Graph) &amp; Code Query DSL
+                      </p>
+                      <p className="text-slate-500">
+                        Try natural language (<span className="text-cyan-400">verify user session</span>) or structured DSL (
+                        <span className="text-emerald-400">calls:decode_token lang:py</span>).
+                      </p>
+                    </div>
+                  ) : isLoading ? (
+                    <div className="p-8 text-center text-slate-500 text-xs font-mono">
+                      Querying persistent inverted index, HNSW graph &amp; call graph...
+                    </div>
+                  ) : !smartResponse || smartResponse.results.length === 0 ? (
+                    !searchError && (
+                      <div className="p-8 text-center text-slate-500 text-xs font-mono">
+                        No matching AST chunks found for &quot;{query}&quot;.
+                      </div>
+                    )
+                  ) : smartResponse.mode === 'dsl' ? (
+                    smartResponse.results.map((item, idx) => {
+                      const isSelected = idx === selectedIndex;
+                      const mapped = dslToSearchResult(item);
+                      return (
+                        <div
+                          key={`${item.doc_id}-${idx}`}
+                          onClick={() => {
+                            onSelectResult(mapped);
+                            onClose();
+                          }}
+                          className={`p-3 rounded-xl cursor-pointer transition border flex items-start justify-between gap-3 ${
+                            isSelected
+                              ? 'bg-slate-800/90 border-emerald-500/50 text-slate-100 shadow-md'
+                              : 'bg-slate-900/40 border-slate-800/60 text-slate-300 hover:bg-slate-800/50'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <div className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-mono font-bold border border-emerald-500/30 mt-0.5">
+                              #{idx + 1}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold text-xs text-slate-100 font-mono truncate">
+                                  {item.symbol_name || item.relative_path}
+                                </span>
+                                {item.symbol_kind && (
+                                  <span className="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-slate-800 text-cyan-400 border border-slate-700">
+                                    {item.symbol_kind}
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-mono text-slate-400">
+                                  score {item.score.toFixed(3)}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
+                                {item.relative_path}:{item.start_line}-{item.end_line}
+                              </p>
+                              {item.matched_constraints.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-1.5">
+                                  {item.matched_constraints.map((c, ci) => (
+                                    <span
+                                      key={ci}
+                                      className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/30"
+                                    >
+                                      {c}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {item.snippet && (
+                                <pre className="mt-1.5 p-2 bg-slate-950 rounded text-[11px] text-slate-300 font-mono overflow-x-auto border border-slate-800/60 max-h-20">
+                                  <code>{item.snippet}</code>
+                                </pre>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCalculateBlastRadius(mapped.node_id);
+                              onClose();
+                            }}
+                            className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/20 transition border border-rose-500/30 flex-shrink-0"
+                            title="Calculate Blast Radius"
+                          >
+                            <Zap className="w-3.5 h-3.5 fill-current" />
+                          </button>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    smartResponse.results.map((item, idx) => {
+                      const isSelected = idx === selectedIndex;
+                      const mapped = fusedToSearchResult(item);
+                      const sig = item.signals;
+                      return (
+                        <div
+                          key={`${item.doc_id}-${idx}`}
+                          onClick={() => {
+                            onSelectResult(mapped);
+                            onClose();
+                          }}
+                          className={`p-3 rounded-xl cursor-pointer transition border flex items-start justify-between gap-3 ${
+                            isSelected
+                              ? 'bg-slate-800/90 border-cyan-500/50 text-slate-100 shadow-md'
+                              : 'bg-slate-900/40 border-slate-800/60 text-slate-300 hover:bg-slate-800/50'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <div className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[10px] font-mono font-bold border border-cyan-500/30 mt-0.5">
+                              #{idx + 1}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold text-xs text-slate-100 font-mono truncate">
+                                  {item.symbol_name || item.relative_path}
+                                </span>
+                                {item.symbol_kind && (
+                                  <span className="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-slate-800 text-cyan-400 border border-slate-700">
+                                    {item.symbol_kind}
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-mono text-slate-400">
+                                  {item.fusion_method.toUpperCase()} {item.final_score.toFixed(4)}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
+                                {item.relative_path}:{item.start_line}-{item.end_line}
+                              </p>
+
+                              {/* Signal Breakdown Badges */}
+                              <div className="flex flex-wrap gap-1.5 mt-1.5 text-[10px] font-mono">
+                                {sig.lexical_rank !== null && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                                    BM25 #{sig.lexical_rank} ({sig.lexical_score.toFixed(2)})
+                                  </span>
+                                )}
+                                {sig.semantic_rank !== null && (
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/30">
+                                    HNSW #{sig.semantic_rank} (cos {sig.semantic_score.toFixed(2)})
+                                  </span>
+                                )}
+                                {sig.graph_distance !== null && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+                                    Graph {sig.graph_distance}-hop ({sig.graph_score.toFixed(2)})
+                                  </span>
+                                )}
+                              </div>
+
+                              {item.explanation && (
+                                <p className="text-[11px] text-slate-400 mt-1">{item.explanation}</p>
+                              )}
+                              {item.snippet && (
+                                <pre className="mt-1.5 p-2 bg-slate-950 rounded text-[11px] text-slate-300 font-mono overflow-x-auto border border-slate-800/60 max-h-20">
+                                  <code>{item.snippet}</code>
+                                </pre>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCalculateBlastRadius(mapped.node_id);
+                              onClose();
+                            }}
+                            className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/20 transition border border-rose-500/30 flex-shrink-0"
+                            title="Calculate Blast Radius"
+                          >
+                            <Zap className="w-3.5 h-3.5 fill-current" />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          /* ==================== TAB 2: AGENTIC Q&A ==================== */
+          <div className="flex flex-col">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleRunQA();
+              }}
+              className="p-4 border-b border-slate-800 flex items-center gap-3 bg-slate-950/50"
+            >
+              <MessageSquareCode className="w-5 h-5 text-purple-400 flex-shrink-0" />
+              <input
+                ref={qaInputRef}
+                type="text"
+                value={qaQuestion}
+                onChange={(e) => setQaQuestion(e.target.value)}
+                placeholder="Ask a codebase question (e.g. 'What would break if I change decode_token?')..."
+                className="flex-1 bg-transparent text-sm text-slate-100 placeholder-slate-500 outline-none font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => setQaUseLlm((v) => !v)}
+                className={`px-2 py-1 rounded text-[10px] font-mono border transition ${
+                  qaUseLlm
+                    ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+                title="Toggle LLM synthesis vs fast deterministic grounded synthesis"
+              >
+                {qaUseLlm ? 'LLM: ON' : 'Fast Grounded'}
+              </button>
+              <button
+                type="submit"
+                disabled={qaLoading || !qaQuestion.trim()}
+                className="px-3 py-1.5 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 border border-purple-500/40 text-xs font-mono font-semibold transition disabled:opacity-50"
+              >
+                {qaLoading ? 'Tracing...' : 'Ask'}
+              </button>
+            </form>
+
+            {/* Starter Chips */}
+            <div className="px-4 py-2 border-b border-slate-800/80 bg-slate-950/20 flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+              <span className="text-slate-500">Examples:</span>
+              {QA_STARTERS.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => handleRunQA(s)}
+                  className="px-2 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/60 transition"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+
+            <div className="max-h-[26rem] overflow-y-auto p-4 space-y-4">
+              {qaError && (
+                <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs font-mono text-rose-300">
+                  {qaError}
+                </div>
+              )}
+
+              {qaLoading && (
+                <div className="p-8 text-center text-slate-400 text-xs font-mono">
+                  Running multi-step Retrieve → Reason → Respond loop...
+                </div>
+              )}
+
+              {!qaLoading && !qaResponse && !qaError && (
+                <div className="p-8 text-center text-slate-500 text-xs font-mono">
+                  Ask an impact, architecture flow, or dependency question to inspect the live multi-step retrieval trace and grounded citations.
+                </div>
+              )}
+
+              {!qaLoading && qaResponse && (
+                <>
+                  {/* Multi-Step Retrieval Trace */}
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono">
+                      <span className="font-bold text-purple-300 uppercase tracking-wider">
+                        Retrieval Trace ({qaResponse.total_retrieval_calls} steps · intent:{' '}
+                        {qaResponse.intent})
+                      </span>
+                      <span className="text-slate-500">{qaResponse.elapsed_ms.toFixed(1)} ms</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {qaResponse.trace.map((step) => (
+                        <div
+                          key={step.step_num}
+                          className="p-2 rounded-lg bg-slate-900/80 border border-slate-800/80 text-[11px] font-mono"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 font-semibold">
+                                Step {step.step_num} · {step.tool}
+                              </span>
+                              <span className="text-slate-200 truncate max-w-md">
+                                {step.query}
+                              </span>
+                            </div>
+                            <span className="text-slate-500">
+                              {step.num_hits} hits · {step.elapsed_ms.toFixed(2)} ms
+                            </span>
+                          </div>
+                          <div className="text-slate-400 mt-1">{step.reason}</div>
+                          {step.top_hits.length > 0 && (
+                            <div className="text-cyan-300/90 mt-0.5 truncate">
+                              Top: {step.top_hits.slice(0, 4).join(', ')}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Grounded Answer */}
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono">
+                      <span className="font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Grounded Answer
+                      </span>
+                      <span className="text-slate-500">
+                        {qaResponse.provider}/{qaResponse.model}
+                      </span>
+                    </div>
+                    <pre className="whitespace-pre-wrap text-xs text-slate-200 font-sans leading-relaxed">
+                      {qaResponse.answer}
+                    </pre>
+                  </div>
+
+                  {/* Clickable Citations */}
+                  {qaResponse.citations.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                        Citations ({qaResponse.citations.length}) — click to inspect
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {qaResponse.citations.map((c, idx) => (
+                          <button
+                            key={`${c.doc_id}-${idx}`}
+                            onClick={() => {
+                              onSelectResult(citationToSearchResult(c));
+                              onClose();
+                            }}
+                            className="p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800/80 border border-slate-800 hover:border-cyan-500/40 text-left transition flex items-start gap-2"
+                          >
+                            <FileCode2 className="w-3.5 h-3.5 text-cyan-400 mt-0.5 flex-shrink-0" />
+                            <div className="min-w-0 font-mono">
+                              <div className="text-xs font-semibold text-slate-100 truncate">
+                                [{idx + 1}] {c.symbol_name || c.relative_path}
+                              </div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                {c.relative_path}:{c.start_line}-{c.end_line} · {c.source_tool}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
-          </>
+          </div>
         )}
 
         {/* Footer shortcuts */}
@@ -551,7 +1224,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           </div>
           <div className="flex items-center gap-1 text-cyan-400">
             <Sparkles className="w-3 h-3" />
-            <span>Omni-Command Palette & AST Index</span>
+            <span>Nous Hybrid Retrieval · DSL · Agentic Q&amp;A</span>
           </div>
         </div>
       </div>
