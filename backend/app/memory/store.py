@@ -1,0 +1,361 @@
+"""Persistent on-disk Repository Memory Store (Phase 8).
+
+Stores durable Architecture, Decision (ADR), Bug, and Development memories in
+``<repo_root>/.nous/memory/memories.json`` with atomic writes and code-aware
+lexical + file/symbol linkage + optional semantic similarity search.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from pathlib import Path
+import threading
+from typing import Any, Iterable, Optional
+
+from app.memory.models import (
+    MemoryCreateRequest,
+    MemoryQueryResult,
+    MemoryRecord,
+    MemoryType,
+    MemoryUpdateRequest,
+    utc_now_iso,
+)
+from app.retrieval.tokenizer import CodeTokenizer
+
+MEMORY_SCHEMA_VERSION = 1
+
+
+def _norm_path(path: str) -> str:
+    return path.replace("\\", "/").lstrip("./").strip().lower()
+
+
+class RepositoryMemoryStore:
+    """Thread-safe persistent store for long-term repository intelligence."""
+
+    def __init__(
+        self,
+        repo_root: str | Path,
+        memory_dir: str | Path | None = None,
+    ) -> None:
+        self.repo_root = Path(repo_root).resolve()
+        if memory_dir is not None:
+            self.memory_dir = Path(memory_dir).resolve()
+        else:
+            self.memory_dir = self.repo_root / ".nous" / "memory"
+        self.store_path = self.memory_dir / "memories.json"
+        self._tokenizer = CodeTokenizer()
+        self._lock = threading.RLock()
+        self._records: dict[str, MemoryRecord] = {}
+        self._fingerprints: dict[str, str] = {}
+        self.reload()
+
+    # --------------------------------------------------------------- persistence
+
+    def reload(self) -> None:
+        with self._lock:
+            self._records.clear()
+            self._fingerprints.clear()
+            if not self.store_path.is_file():
+                return
+            try:
+                raw = json.loads(self.store_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return
+            items = raw.get("memories", []) if isinstance(raw, dict) else []
+            for item in items:
+                try:
+                    rec = MemoryRecord.model_validate(item)
+                except Exception:
+                    continue
+                self._records[rec.id] = rec
+                if rec.fingerprint:
+                    self._fingerprints[rec.fingerprint] = rec.id
+
+    def _save_locked(self) -> None:
+        self.memory_dir.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "version": MEMORY_SCHEMA_VERSION,
+            "repo_root": str(self.repo_root),
+            "count": len(self._records),
+            "memories": [
+                rec.model_dump()
+                for rec in sorted(
+                    self._records.values(),
+                    key=lambda r: (r.updated_at, r.id),
+                    reverse=True,
+                )
+            ],
+        }
+        tmp_path = self.store_path.with_suffix(".json.tmp")
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, indent=2, ensure_ascii=False)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, self.store_path)
+
+    # ---------------------------------------------------------------------- CRUD
+
+    def add(self, record: MemoryRecord | MemoryCreateRequest) -> MemoryRecord:
+        with self._lock:
+            if isinstance(record, MemoryCreateRequest):
+                rec = MemoryRecord(
+                    memory_type=record.memory_type,
+                    title=record.title.strip(),
+                    content=record.content.strip(),
+                    rationale=record.rationale,
+                    alternatives=list(record.alternatives),
+                    tradeoffs=list(record.tradeoffs),
+                    root_cause=record.root_cause,
+                    fix_summary=record.fix_summary,
+                    linked_files=[f.replace("\\", "/") for f in record.linked_files if f.strip()],
+                    linked_symbols=[s.strip() for s in record.linked_symbols if s.strip()],
+                    tags=[t.strip().lower() for t in record.tags if t.strip()],
+                    source=record.source,
+                    confidence=record.confidence,
+                    metadata=dict(record.metadata),
+                )
+            else:
+                rec = record.model_copy(deep=True)
+                rec.linked_files = [f.replace("\\", "/") for f in rec.linked_files if f.strip()]
+                rec.linked_symbols = [s.strip() for s in rec.linked_symbols if s.strip()]
+                rec.tags = [t.strip().lower() for t in rec.tags if t.strip()]
+
+            if rec.fingerprint and rec.fingerprint in self._fingerprints:
+                existing_id = self._fingerprints[rec.fingerprint]
+                if existing_id in self._records:
+                    return self._records[existing_id].model_copy(deep=True)
+
+            self._records[rec.id] = rec
+            if rec.fingerprint:
+                self._fingerprints[rec.fingerprint] = rec.id
+            self._save_locked()
+            return rec.model_copy(deep=True)
+
+    def has_fingerprint(self, fingerprint: str) -> bool:
+        with self._lock:
+            return fingerprint in self._fingerprints
+
+    def get(self, memory_id: str) -> Optional[MemoryRecord]:
+        with self._lock:
+            rec = self._records.get(memory_id)
+            return rec.model_copy(deep=True) if rec is not None else None
+
+    def update(self, memory_id: str, patch: MemoryUpdateRequest) -> Optional[MemoryRecord]:
+        with self._lock:
+            existing = self._records.get(memory_id)
+            if existing is None:
+                return None
+            updates = patch.model_dump(exclude_unset=True)
+            if "linked_files" in updates and updates["linked_files"] is not None:
+                updates["linked_files"] = [
+                    f.replace("\\", "/") for f in updates["linked_files"] if f.strip()
+                ]
+            if "linked_symbols" in updates and updates["linked_symbols"] is not None:
+                updates["linked_symbols"] = [
+                    s.strip() for s in updates["linked_symbols"] if s.strip()
+                ]
+            if "tags" in updates and updates["tags"] is not None:
+                updates["tags"] = [t.strip().lower() for t in updates["tags"] if t.strip()]
+            updates["updated_at"] = utc_now_iso()
+            updated = existing.model_copy(update=updates)
+            self._records[memory_id] = updated
+            self._save_locked()
+            return updated.model_copy(deep=True)
+
+    def delete(self, memory_id: str) -> bool:
+        with self._lock:
+            rec = self._records.pop(memory_id, None)
+            if rec is None:
+                return False
+            if rec.fingerprint and self._fingerprints.get(rec.fingerprint) == memory_id:
+                del self._fingerprints[rec.fingerprint]
+            self._save_locked()
+            return True
+
+    def list_all(
+        self,
+        memory_type: Optional[MemoryType] = None,
+        file_filter: Optional[str] = None,
+        symbol_filter: Optional[str] = None,
+    ) -> list[MemoryRecord]:
+        with self._lock:
+            records = list(self._records.values())
+
+        norm_file = _norm_path(file_filter) if file_filter else None
+        norm_sym = symbol_filter.strip().lower() if symbol_filter else None
+
+        filtered: list[MemoryRecord] = []
+        for rec in records:
+            if memory_type and rec.memory_type != memory_type:
+                continue
+            if norm_file and not any(
+                norm_file in _norm_path(f) or _norm_path(f) in norm_file
+                for f in rec.linked_files
+            ):
+                continue
+            if norm_sym and not any(
+                norm_sym == s.lower() or norm_sym in s.lower()
+                for s in rec.linked_symbols
+            ):
+                continue
+            filtered.append(rec.model_copy(deep=True))
+
+        filtered.sort(key=lambda r: (r.updated_at, r.id), reverse=True)
+        return filtered
+
+    def count(self) -> int:
+        with self._lock:
+            return len(self._records)
+
+    def stats(self) -> dict[str, Any]:
+        with self._lock:
+            by_type: dict[str, int] = {
+                "architecture": 0,
+                "decision": 0,
+                "bug": 0,
+                "development": 0,
+            }
+            by_source: dict[str, int] = {"user": 0, "agent": 0, "auto_mined": 0}
+            for rec in self._records.values():
+                by_type[rec.memory_type] = by_type.get(rec.memory_type, 0) + 1
+                by_source[rec.source] = by_source.get(rec.source, 0) + 1
+            return {
+                "total": len(self._records),
+                "by_type": by_type,
+                "by_source": by_source,
+                "store_path": str(self.store_path),
+            }
+
+    # ------------------------------------------------------------------ search
+
+    def search(
+        self,
+        query: str = "",
+        memory_type: Optional[MemoryType] = None,
+        files: Optional[Iterable[str]] = None,
+        symbols: Optional[Iterable[str]] = None,
+        limit: int = 10,
+    ) -> list[MemoryQueryResult]:
+        """Rank memories by BM25-style code token overlap + file/symbol linkage."""
+        with self._lock:
+            candidates = [
+                r.model_copy(deep=True)
+                for r in self._records.values()
+                if memory_type is None or r.memory_type == memory_type
+            ]
+        if not candidates:
+            return []
+
+        q_clean = query.strip()
+        q_tokens = self._tokenizer.tokenize(q_clean) if q_clean else []
+        q_token_set = set(q_tokens)
+        target_files = {_norm_path(f) for f in (files or []) if f}
+        target_symbols = {s.strip().lower() for s in (symbols or []) if s}
+
+        # If no query or context filters, return most recent memories directly.
+        if not q_token_set and not target_files and not target_symbols:
+            candidates.sort(key=lambda r: (r.updated_at, r.confidence), reverse=True)
+            return [
+                MemoryQueryResult(
+                    record=rec,
+                    score=round(rec.confidence, 4),
+                    match_reason=f"recent {rec.memory_type} memory",
+                )
+                for rec in candidates[:limit]
+            ]
+
+        # Precompute token bags & DF for IDF weighting across memory corpus.
+        doc_tokens: list[list[str]] = [
+            self._tokenizer.tokenize(rec.searchable_text()) for rec in candidates
+        ]
+        n_docs = len(candidates)
+        avg_dl = sum(len(t) for t in doc_tokens) / max(n_docs, 1)
+        df: dict[str, int] = {}
+        for toks in doc_tokens:
+            for tok in set(toks):
+                df[tok] = df.get(tok, 0) + 1
+
+        k1, b = 1.2, 0.75
+        scored: list[MemoryQueryResult] = []
+        q_lower = q_clean.lower()
+
+        for rec, toks in zip(candidates, doc_tokens):
+            reasons: list[str] = []
+            score = 0.0
+
+            # 1. BM25 lexical signal over title + content + rationale + tags
+            if q_token_set and toks:
+                dl = len(toks)
+                tf_map: dict[str, int] = {}
+                for t in toks:
+                    if t in q_token_set:
+                        tf_map[t] = tf_map.get(t, 0) + 1
+                bm25 = 0.0
+                for t, tf in tf_map.items():
+                    term_df = df.get(t, 0)
+                    idf = math.log(1.0 + (n_docs - term_df + 0.5) / (term_df + 0.5))
+                    bm25 += idf * (tf * (k1 + 1.0)) / (
+                        tf + k1 * (1.0 - b + b * (dl / max(avg_dl, 1.0)))
+                    )
+                if bm25 > 0:
+                    score += bm25
+                    reasons.append(f"lexical({len(tf_map)}/{len(q_token_set)} terms)")
+
+                if q_lower and q_lower in rec.title.lower():
+                    score += 4.0
+                    reasons.append("title match")
+                elif q_lower and q_lower in rec.content.lower():
+                    score += 2.0
+                    reasons.append("exact phrase")
+
+            # 2. Direct file linkage signal
+            if target_files and rec.linked_files:
+                rec_files = {_norm_path(f) for f in rec.linked_files}
+                file_hits = [
+                    rf
+                    for rf in rec_files
+                    if any(tf == rf or tf.endswith("/" + rf) or rf.endswith("/" + tf) or tf in rf for tf in target_files)
+                ]
+                if file_hits:
+                    score += 5.0 * min(len(file_hits), 3)
+                    reasons.append(f"linked_file({file_hits[0]})")
+
+            # 3. Direct symbol linkage signal
+            if target_symbols and rec.linked_symbols:
+                rec_syms = {s.lower() for s in rec.linked_symbols}
+                sym_hits = [rs for rs in rec_syms if rs in target_symbols]
+                if sym_hits:
+                    score += 6.0 * min(len(sym_hits), 3)
+                    reasons.append(f"linked_symbol({sym_hits[0]})")
+
+            # 4. Priority weight for curated architecture & decision records
+            if score > 0:
+                type_boost = 1.15 if rec.memory_type in ("architecture", "decision") else 1.0
+                final_score = round(score * type_boost * max(rec.confidence, 0.2), 4)
+                scored.append(
+                    MemoryQueryResult(
+                        record=rec,
+                        score=final_score,
+                        match_reason=" + ".join(reasons) or rec.memory_type,
+                    )
+                )
+
+        scored.sort(key=lambda item: (item.score, item.record.updated_at), reverse=True)
+        return scored[:limit]
+
+    def for_context(
+        self,
+        files: Iterable[str],
+        symbols: Iterable[str],
+        query: str = "",
+        limit: int = 8,
+    ) -> list[MemoryQueryResult]:
+        """Retrieve memories most relevant to an active Context Compiler or Q&A task."""
+        return self.search(
+            query=query,
+            files=list(files),
+            symbols=list(symbols),
+            limit=limit,
+        )
