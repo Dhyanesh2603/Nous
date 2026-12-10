@@ -188,6 +188,26 @@ dialog.nous-modal::backdrop {
   transform: scale(1.35);
 }
 
+/* Theme-aware React Flow controls */
+.nous-rf-controls {
+  background-color: var(--bg-surface) !important;
+  border: 1px solid var(--border-default) !important;
+  border-radius: 0.5rem !important;
+  overflow: hidden;
+  box-shadow: none !important;
+}
+
+.nous-rf-controls button {
+  background-color: var(--bg-surface) !important;
+  border-bottom-color: var(--border-subtle) !important;
+  color: var(--text-primary) !important;
+  fill: var(--text-primary) !important;
+}
+
+.nous-rf-controls button:hover {
+  background-color: var(--bg-surface-hover) !important;
+}
+
 /* Accessible scrollbar styling */
 * {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);

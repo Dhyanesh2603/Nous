@@ -30,18 +30,24 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     <div className="absolute top-4 left-4 z-20 flex items-center gap-2 select-none font-mono text-xs">
       {/* Layout Direction Toggle */}
       <button
+        type="button"
         onClick={onToggleLayoutDirection}
-        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-800 text-slate-300 hover:text-slate-100 hover:border-slate-700 shadow-xl transition"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-default)',
+          color: 'var(--text-primary)',
+        }}
+        className="flex items-center gap-1.5 px-3 py-2 rounded-lg border hover:border-[var(--border-strong)] transition cursor-pointer"
         title={`Switch to ${layoutDirection === 'TB' ? 'Horizontal (LR)' : 'Vertical (TB)'} Layout`}
       >
         {layoutDirection === 'TB' ? (
           <>
-            <ArrowDownUp className="w-3.5 h-3.5 text-cyan-400" />
+            <ArrowDownUp className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
             <span>Vertical</span>
           </>
         ) : (
           <>
-            <ArrowLeftRight className="w-3.5 h-3.5 text-cyan-400" />
+            <ArrowLeftRight className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
             <span>Horizontal</span>
           </>
         )}
@@ -50,33 +56,46 @@ export const FilterBar: React.FC<FilterBarProps> = ({
       {/* Export Diagram Button */}
       {onOpenExport && (
         <button
+          type="button"
           onClick={onOpenExport}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40 shadow-xl transition"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-default)',
+            color: 'var(--text-primary)',
+          }}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg border hover:border-[var(--border-strong)] transition cursor-pointer"
           title="Export Architecture as PNG, SVG, or Mermaid.js"
         >
-          <Download className="w-3.5 h-3.5 text-cyan-400" />
+          <Download className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
           <span>Export</span>
         </button>
       )}
 
       {/* Summary Stats Pill */}
       {summary && (
-        <div className="hidden sm:flex items-center gap-3 px-3 py-2 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-800 text-slate-400 shadow-xl">
+        <div
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-default)',
+            color: 'var(--text-secondary)',
+          }}
+          className="hidden sm:flex items-center gap-3 px-3 py-2 rounded-lg border"
+        >
           <span>
-            <strong className="text-slate-200">{summary.total_files}</strong> files
+            <strong style={{ color: 'var(--text-primary)' }}>{summary.total_files}</strong> files
           </span>
           <span>•</span>
           <span>
-            <strong className="text-cyan-300">{summary.total_symbols}</strong> symbols
+            <strong style={{ color: 'var(--accent-primary)' }}>{summary.total_symbols}</strong> symbols
           </span>
           <span>•</span>
           <span>
-            <strong className="text-slate-200">{summary.total_dependencies}</strong> dependencies
+            <strong style={{ color: 'var(--text-primary)' }}>{summary.total_dependencies}</strong> dependencies
           </span>
           {summary.circular_cycles_count > 0 && (
             <>
               <span>•</span>
-              <span className="text-amber-400 font-bold">
+              <span style={{ color: 'var(--status-warn)' }} className="font-bold">
                 {summary.circular_cycles_count} cycles
               </span>
             </>
@@ -86,12 +105,25 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 
       {/* Blast Radius Reset Indicator */}
       {isBlastRadiusActive && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-950/80 backdrop-blur-md border border-rose-500/40 text-rose-300 shadow-xl animate-pulse">
-          <Zap className="w-3.5 h-3.5 text-rose-400" />
+        <div
+          style={{
+            backgroundColor: 'var(--status-block-bg)',
+            borderColor: 'var(--status-block)',
+            color: 'var(--status-block)',
+          }}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg border"
+        >
+          <Zap className="w-3.5 h-3.5" />
           <span className="font-semibold">Blast Radius Active</span>
           <button
+            type="button"
             onClick={onResetBlastRadius}
-            className="ml-2 px-2 py-0.5 rounded bg-rose-900/80 hover:bg-rose-800 text-rose-100 text-[10px] border border-rose-500/40 transition"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--status-block)',
+              color: 'var(--text-primary)',
+            }}
+            className="ml-2 px-2 py-0.5 rounded text-[10px] border cursor-pointer"
           >
             Reset
           </button>

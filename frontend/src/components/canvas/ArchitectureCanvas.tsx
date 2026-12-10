@@ -138,7 +138,10 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
   );
 
   return (
-    <div className="w-full h-full relative bg-slate-950">
+    <div
+      style={{ backgroundColor: 'var(--bg-canvas)' }}
+      className="w-full h-full relative"
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -158,11 +161,9 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
           variant={BackgroundVariant.Dots}
           gap={20}
           size={1}
-          color="#334155"
+          color="var(--dot-grid-color)"
         />
-        <Controls
-          className="!bg-slate-900 !border-slate-800 !shadow-xl !rounded-lg !text-slate-300 [&>button]:!border-slate-800 [&>button]:!bg-slate-900 [&>button:hover]:!bg-slate-800"
-        />
+        <Controls className="nous-rf-controls" />
         <MinimapRadarControl layoutDirection={layoutDirection} />
       </ReactFlow>
     </div>
