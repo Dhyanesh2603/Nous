@@ -2,102 +2,106 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   Nous — Architectural Studio Design System
-   Dark Theme (Primary / Default) + Light Theme (Secondary)
+   Nous — Obsidian Blue-Black Spatial Design System
+   Dark Theme (Primary / Default) + Cool Slate Light Theme (Secondary)
    ========================================================================== */
 
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  accent-color: #E5A00D;
+  accent-color: #38bdf8;
 
   --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* 4-step warm carbon elevation */
-  --bg-canvas:        #0C0D10;
-  --bg-shell:         #111318;
-  --bg-surface:       #161920;
-  --bg-surface-hover: #1D212B;
-  --bg-inset:         #0E1015;
+  /* 4-step midnight obsidian blue-black surfaces */
+  --bg-canvas:        #02050d;
+  --bg-shell:         #060c1a;
+  --bg-surface:       #0b1326;
+  --bg-surface-hover: #111d38;
+  --bg-inset:         #050a16;
+  --bg-dock:          rgba(6, 12, 26, 0.86);
 
-  /* Crisp hairline borders */
-  --border-subtle:    #222631;
-  --border-default:   #2D3240;
-  --border-strong:    #3E4556;
+  /* Luminous slate-blue hairline borders */
+  --border-subtle:    rgba(125, 165, 235, 0.13);
+  --border-default:   rgba(125, 165, 235, 0.22);
+  --border-strong:    rgba(56, 189, 248, 0.48);
 
-  /* Text hierarchy */
-  --text-primary:     #ECEEF2;
-  --text-secondary:   #9BA3B4;
-  --text-muted:       #666F82;
-  --text-inverse:     #0C0D10;
+  /* Crisp cool-white text hierarchy */
+  --text-primary:     #f0f6ff;
+  --text-secondary:   #9ab0d1;
+  --text-muted:       #607699;
+  --text-inverse:     #020617;
 
-  /* Signature Amber + Live Teal */
-  --accent-primary:       #E5A00D;
-  --accent-primary-hover: #F0B429;
-  --accent-primary-soft:  rgba(229, 160, 13, 0.12);
-  --accent-live:          #2E9E8F;
-  --accent-live-soft:     rgba(46, 158, 143, 0.14);
+  /* Signature Electric Sapphire / Sky-Blue + Emerald Live */
+  --accent-primary:       #38bdf8;
+  --accent-primary-hover: #7dd3fc;
+  --accent-primary-soft:  rgba(56, 189, 248, 0.14);
+  --accent-live:          #34d399;
+  --accent-live-soft:     rgba(52, 211, 153, 0.14);
 
   /* Semantic Status */
-  --status-pass:      #34C77B;
-  --status-pass-bg:   rgba(52, 199, 123, 0.12);
-  --status-warn:      #E5A00D;
-  --status-warn-bg:   rgba(229, 160, 13, 0.12);
-  --status-block:     #E55353;
-  --status-block-bg:  rgba(229, 83, 83, 0.13);
-  --status-info:      #5B9BF8;
-  --status-info-bg:   rgba(91, 155, 248, 0.12);
+  --status-pass:      #34d399;
+  --status-pass-bg:   rgba(52, 211, 153, 0.13);
+  --status-warn:      #fbbf24;
+  --status-warn-bg:   rgba(251, 191, 36, 0.13);
+  --status-block:     #fb7185;
+  --status-block-bg:  rgba(244, 63, 94, 0.15);
+  --status-info:      #60a5fa;
+  --status-info-bg:   rgba(96, 165, 250, 0.14);
 
-  --dot-grid-color:   rgba(155, 163, 180, 0.14);
-  --scrollbar-thumb:  #353B4B;
-  --scrollbar-track:  #111318;
-  --backdrop-color:   rgba(8, 9, 12, 0.72);
+  --dot-grid-color:   rgba(125, 165, 235, 0.13);
+  --horizon-glow:     rgba(14, 165, 233, 0.09);
+  --scrollbar-thumb:  #1e3154;
+  --scrollbar-track:  #050a16;
+  --backdrop-color:   rgba(2, 5, 13, 0.78);
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  accent-color: #B87400;
+  accent-color: #0284c7;
 
-  /* Warm architectural paper */
-  --bg-canvas:        #F7F6F2;
-  --bg-shell:         #EFECE6;
-  --bg-surface:       #FFFFFF;
-  --bg-surface-hover: #F4F2EC;
-  --bg-inset:         #F2F0EA;
+  /* Crisp cool-slate light surfaces */
+  --bg-canvas:        #f5f8fc;
+  --bg-shell:         #ebf1f8;
+  --bg-surface:       #ffffff;
+  --bg-surface-hover: #f0f5fb;
+  --bg-inset:         #eef3f9;
+  --bg-dock:          rgba(255, 255, 255, 0.88);
 
-  /* Stone hairline borders */
-  --border-subtle:    #E5E2D9;
-  --border-default:   #D5D1C5;
-  --border-strong:    #B9B3A4;
+  /* Cool slate hairline borders */
+  --border-subtle:    #dce5f2;
+  --border-default:   #c5d4e8;
+  --border-strong:    #7ba8d9;
 
   /* Ink text hierarchy */
-  --text-primary:     #17191E;
-  --text-secondary:   #4F5665;
-  --text-muted:       #7A8191;
-  --text-inverse:     #FFFFFF;
+  --text-primary:     #0b1528;
+  --text-secondary:   #435674;
+  --text-muted:       #6b7f9e;
+  --text-inverse:     #ffffff;
 
-  /* Deep Ochre + Deep Teal */
-  --accent-primary:       #B87400;
-  --accent-primary-hover: #9C6200;
-  --accent-primary-soft:  rgba(184, 116, 0, 0.10);
-  --accent-live:          #1A7A6D;
-  --accent-live-soft:     rgba(26, 122, 109, 0.10);
+  /* Deep Sapphire-Blue + Emerald Live */
+  --accent-primary:       #0284c7;
+  --accent-primary-hover: #0369a1;
+  --accent-primary-soft:  rgba(2, 132, 199, 0.11);
+  --accent-live:          #059669;
+  --accent-live-soft:     rgba(5, 150, 105, 0.11);
 
   /* Semantic Status */
-  --status-pass:      #15803D;
-  --status-pass-bg:   rgba(21, 128, 61, 0.10);
-  --status-warn:      #B45309;
-  --status-warn-bg:   rgba(180, 83, 9, 0.10);
-  --status-block:     #C81E1E;
-  --status-block-bg:  rgba(200, 30, 30, 0.10);
-  --status-info:      #1D4ED8;
-  --status-info-bg:   rgba(29, 78, 216, 0.10);
+  --status-pass:      #059669;
+  --status-pass-bg:   rgba(5, 150, 105, 0.10);
+  --status-warn:      #d97706;
+  --status-warn-bg:   rgba(217, 119, 6, 0.10);
+  --status-block:     #e11d48;
+  --status-block-bg:  rgba(225, 29, 72, 0.10);
+  --status-info:      #0284c7;
+  --status-info-bg:   rgba(2, 132, 199, 0.10);
 
-  --dot-grid-color:   rgba(23, 25, 30, 0.12);
-  --scrollbar-thumb:  #C5C0B4;
-  --scrollbar-track:  #EFECE6;
-  --backdrop-color:   rgba(23, 25, 30, 0.42);
+  --dot-grid-color:   rgba(15, 23, 42, 0.09);
+  --horizon-glow:     rgba(2, 132, 199, 0.06);
+  --scrollbar-thumb:  #bfd0e6;
+  --scrollbar-track:  #ebf1f8;
+  --backdrop-color:   rgba(11, 21, 40, 0.42);
 }
 
 ::selection {
@@ -133,18 +137,20 @@ kbd,
   font-family: var(--font-mono);
 }
 
-/* Subtle architectural dot-grid (no neon glows) */
+/* Refined obsidian-blue architectural atmosphere (subtle cobalt horizon + fine dots) */
 .nous-dot-grid {
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(var(--dot-grid-color) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background-image:
+    radial-gradient(ellipse 70% 42% at 22% 0%, var(--horizon-glow), transparent 68%),
+    radial-gradient(var(--dot-grid-color) 1px, transparent 1px);
+  background-size: 100% 100%, 28px 28px;
 }
 
 /* Native accessible modal dialog styling */
 dialog.nous-modal {
   padding: 0;
   border: 1px solid var(--border-default);
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   background: var(--bg-surface);
   color: var(--text-primary);
   max-width: min(92vw, 72rem);
@@ -164,6 +170,7 @@ dialog.nous-modal:modal {
 
 dialog.nous-modal::backdrop {
   background: var(--backdrop-color);
+  backdrop-filter: blur(6px);
   overscroll-behavior: contain;
 }
 

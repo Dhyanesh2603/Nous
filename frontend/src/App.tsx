@@ -304,6 +304,7 @@ export function App() {
   const handleOpenDeepTool = (tool: DeepToolId) => {
     if (tool === 'drift') setIsDriftOpen(true);
     else if (tool === 'ripple') handleOpenRippleSimulator();
+    else if (tool === 'security') setIsSecurityOpen(true);
     else if (tool === 'history') setIsTimeMachineOpen(true);
     else if (tool === 'data') setIsDatabaseOpen(true);
     else if (tool === 'pr_docs') setIsPRImpactOpen(true);
@@ -378,6 +379,7 @@ export function App() {
             currentRepoPath={status?.current_repo_path}
             summary={graphData?.summary}
             onSelectWorkspace={setActiveWorkspace}
+            onOpenDeepTool={handleOpenDeepTool}
             onFocusFileInGraph={handleFocusFileInGraph}
             onOpenSearch={() => setIsSearchOpen(true)}
           />
