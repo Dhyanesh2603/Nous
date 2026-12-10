@@ -35,6 +35,7 @@ from app.routers.architect_ai import router as architect_ai_router
 from app.routers.ripple import router as ripple_router
 from app.routers.archaeology import router as archaeology_router
 from app.routers.memory import router as memory_router
+from app.routers.context_compiler import router as context_compiler_router
 
 __all__ = [
     "ingest_router",
@@ -74,5 +75,6 @@ __all__ = [
     "ripple_router",
     "archaeology_router",
     "memory_router",
+    "context_compiler_router",
 ]
 
