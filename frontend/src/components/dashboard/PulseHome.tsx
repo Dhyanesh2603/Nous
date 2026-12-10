@@ -369,7 +369,7 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
                           <div
                             style={{
                               width: `${pct}%`,
-                              background: 'linear-gradient(90deg, #0284c7, #38bdf8)',
+                              backgroundColor: 'var(--accent-primary)',
                             }}
                             className="h-full rounded-full"
                           />
