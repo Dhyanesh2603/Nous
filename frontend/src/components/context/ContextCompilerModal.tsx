@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Layers,
   Sparkles,
@@ -10,7 +10,6 @@ import {
   Bookmark,
   TestTube2,
   GitBranch,
-  Gauge,
 } from 'lucide-react';
 import type {
   CompiledContextPackage,
@@ -19,6 +18,7 @@ import type {
 } from '../../types';
 import { compileContextPackage } from '../../services/api';
 import { UltimateModal } from '../common/UltimateModal';
+import { StatusBadge } from '../ui/StatusBadge';
 
 interface ContextCompilerModalProps {
   isOpen: boolean;
@@ -57,10 +57,19 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
   const [pkg, setPkg] = useState<CompiledContextPackage | null>(null);
   const [viewTab, setViewTab] = useState<'breakdown' | 'markdown'>('breakdown');
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const compileReqIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const handleCompile = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!task.trim()) return;
+    const reqId = ++compileReqIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
@@ -75,19 +84,37 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
         focus_files: focusFiles,
         fusion_method: fusionMethod,
       });
+      if (reqId !== compileReqIdRef.current) return;
       setPkg(res);
     } catch (err: any) {
+      if (reqId !== compileReqIdRef.current) return;
       setError(err?.response?.data?.detail || 'Failed to compile context package.');
     } finally {
-      setIsLoading(false);
+      if (reqId === compileReqIdRef.current) setIsLoading(false);
     }
   };
 
   const handleCopyMarkdown = async () => {
     if (!pkg?.compiled_markdown) return;
-    await navigator.clipboard.writeText(pkg.compiled_markdown);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(pkg.compiled_markdown);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = pkg.compiled_markdown;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError('Clipboard write failed. Please copy from the Markdown tab manually.');
+    }
   };
 
   return (
@@ -95,55 +122,67 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       inline={inline}
-      title="Context Compiler Studio"
+      title="Context Compiler"
       subtitle="Compile minimal, architecture-grounded, token-budgeted context packs for AI coding agents"
-      badge="Phase 9 · Core Engine"
-      icon={<Layers className="w-5 h-5 text-cyan-400" />}
+      badge="Context Engine"
+      icon={<Layers className="w-4 h-4" />}
       headerActions={
         pkg && (
           <button
             type="button"
             onClick={handleCopyMarkdown}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition-colors cursor-pointer"
+            style={{
+              backgroundColor: 'var(--accent-primary)',
+              color: 'var(--text-inverse)',
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? 'Copied Pack' : 'Copy Agent Pack'}
           </button>
         )
       }
     >
-      <div className="p-6 space-y-5">
-        {/* Compiler Controls */}
-        <form onSubmit={handleCompile} className="space-y-4 bg-slate-900/70 border border-slate-800 rounded-xl p-4">
-          <div>
-            <label htmlFor="cc-task-input" className="block text-xs font-semibold text-slate-300 mb-1.5">
+      {/* Asymmetrical 4 / 8 Studio Split */}
+      <div className="max-w-[1400px] mx-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left 4 cols: Sticky Compiler Controls Rail */}
+        <form
+          onSubmit={handleCompile}
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-default)',
+          }}
+          className="lg:col-span-4 rounded-lg border p-5 space-y-5 lg:sticky lg:top-6"
+        >
+          <div className="space-y-2">
+            <label htmlFor="cc-task-input" className="block text-xs font-semibold">
               Target Engineering Task
             </label>
-            <div className="flex gap-2">
-              <input
-                id="cc-task-input"
-                type="text"
-                value={task}
-                onChange={(e) => setTask(e.target.value)}
-                placeholder="e.g. Add OAuth authentication without breaking existing sessions"
-                className="flex-1 bg-slate-950 border border-slate-700/80 rounded-lg px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-              />
-              <button
-                type="submit"
-                disabled={isLoading || !task.trim()}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-50 transition-all cursor-pointer shrink-0"
-              >
-                {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {isLoading ? 'Compiling...' : 'Compile Context'}
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {STARTER_TASKS.map((st) => (
+            <textarea
+              id="cc-task-input"
+              rows={3}
+              value={task}
+              onChange={(e) => setTask(e.target.value)}
+              placeholder="e.g. Add OAuth authentication without breaking existing sessions"
+              style={{
+                backgroundColor: 'var(--bg-inset)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-primary)',
+              }}
+              className="w-full rounded-md border px-3 py-2 text-xs leading-relaxed focus:outline-none focus:border-[var(--accent-primary)]"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {STARTER_TASKS.slice(0, 2).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setTask(st)}
-                  className="text-[11px] px-2.5 py-1 rounded-md bg-slate-950/80 text-slate-400 border border-slate-800 hover:text-cyan-300 hover:border-cyan-500/40 transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-inset)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-muted)',
+                  }}
+                  className="text-[11px] px-2 py-0.5 rounded border hover:text-[var(--text-primary)] truncate max-w-full cursor-pointer"
                 >
                   {st}
                 </button>
@@ -151,229 +190,329 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
             </div>
           </div>
 
-          {/* Task Type Selector + Budget Slider */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-slate-800/80">
-            <div className="lg:col-span-6">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                Task Profile
-              </span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {TASK_TYPES.map((t) => (
+          <div className="space-y-2">
+            <span
+              style={{ color: 'var(--text-muted)' }}
+              className="block text-[10px] font-mono uppercase tracking-wider"
+            >
+              Task Profile
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {TASK_TYPES.map((t) => {
+                const active = taskType === t.id;
+                return (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setTaskType(t.id)}
                     title={t.hint}
-                    className={`px-2.5 py-2 rounded-lg text-xs font-medium border text-left transition-all cursor-pointer ${
-                      taskType === t.id
-                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/50'
-                        : 'bg-slate-950/70 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200'
-                    }`}
+                    style={{
+                      backgroundColor: active ? 'var(--accent-primary-soft)' : 'var(--bg-inset)',
+                      borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                    }}
+                    className="px-2.5 py-1.5 rounded-md border text-xs font-medium text-left transition-colors cursor-pointer"
                   >
                     {t.label}
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
+          </div>
 
-            <div className="lg:col-span-4">
-              <div className="flex items-center justify-between mb-2">
-                <label htmlFor="cc-budget" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Token Budget Cap
-                </label>
-                <span className="text-xs font-mono font-bold text-cyan-300">
-                  {tokenBudget.toLocaleString()} tokens
-                </span>
-              </div>
-              <input
-                id="cc-budget"
-                type="range"
-                min={1000}
-                max={24000}
-                step={500}
-                value={tokenBudget}
-                onChange={(e) => setTokenBudget(Number(e.target.value))}
-                className="w-full cursor-pointer"
-              />
-              <div className="flex justify-between text-[10px] font-mono text-slate-500 mt-1">
-                <span>1k (Ultra-tight)</span>
-                <span>8k (Sweet spot)</span>
-                <span>24k (Deep)</span>
-              </div>
-            </div>
-
-            <div className="lg:col-span-2">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                Fusion Ranker
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="cc-budget"
+                style={{ color: 'var(--text-muted)' }}
+                className="text-[10px] font-mono uppercase tracking-wider"
+              >
+                Token Budget Cap
+              </label>
+              <span
+                style={{ color: 'var(--accent-primary)' }}
+                className="text-xs font-mono font-semibold tabular-nums"
+              >
+                {tokenBudget.toLocaleString()} tok
               </span>
-              <div className="flex flex-col gap-1">
-                {(['rrf', 'linear', 'lexical'] as FusionMethod[]).map((m) => (
+            </div>
+            <input
+              id="cc-budget"
+              type="range"
+              min={1000}
+              max={24000}
+              step={500}
+              value={tokenBudget}
+              onChange={(e) => setTokenBudget(Number(e.target.value))}
+              className="w-full cursor-pointer"
+            />
+            <div
+              style={{ color: 'var(--text-muted)' }}
+              className="flex justify-between text-[10px] font-mono"
+            >
+              <span>1k</span>
+              <span>8k</span>
+              <span>24k</span>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <span
+              style={{ color: 'var(--text-muted)' }}
+              className="block text-[10px] font-mono uppercase tracking-wider"
+            >
+              Fusion Ranker
+            </span>
+            <div className="flex gap-1.5">
+              {(['rrf', 'linear', 'lexical'] as FusionMethod[]).map((m) => {
+                const active = fusionMethod === m;
+                return (
                   <button
                     key={m}
                     type="button"
                     onClick={() => setFusionMethod(m)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-mono uppercase border transition-colors cursor-pointer ${
-                      fusionMethod === m
-                        ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/50'
-                        : 'bg-slate-950/70 text-slate-400 border-slate-800 hover:text-slate-200'
-                    }`}
+                    style={{
+                      backgroundColor: active ? 'var(--accent-primary-soft)' : 'var(--bg-inset)',
+                      borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                    }}
+                    className="flex-1 py-1.5 rounded-md border text-[11px] font-mono uppercase cursor-pointer"
                   >
                     {m}
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
           </div>
 
-          <div>
-            <label htmlFor="cc-focus-files" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-              Optional Focus Files (comma-separated relative paths)
+          <div className="space-y-1.5">
+            <label
+              htmlFor="cc-focus-files"
+              style={{ color: 'var(--text-muted)' }}
+              className="block text-[10px] font-mono uppercase tracking-wider"
+            >
+              Focus Files (optional)
             </label>
             <input
               id="cc-focus-files"
               type="text"
               value={focusFilesInput}
               onChange={(e) => setFocusFilesInput(e.target.value)}
-              placeholder="e.g. auth/service.py, auth/jwt_utils.py"
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+              placeholder="auth/service.py, auth/jwt_utils.py"
+              style={{
+                backgroundColor: 'var(--bg-inset)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-primary)',
+              }}
+              className="w-full rounded-md border px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-[var(--accent-primary)]"
             />
           </div>
+
+          <button
+            type="submit"
+            disabled={isLoading || !task.trim()}
+            style={{
+              backgroundColor: 'var(--accent-primary)',
+              color: 'var(--text-inverse)',
+            }}
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-md text-xs font-semibold disabled:opacity-50 cursor-pointer"
+          >
+            {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            {isLoading ? 'Compiling Pack...' : 'Compile Context Pack'}
+          </button>
         </form>
 
-        {error && (
-          <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs">
-            {error}
-          </div>
-        )}
-
-        {/* Compiled Results */}
-        {pkg && (
-          <div className="space-y-4">
-            {/* Token Compression Telemetry Banner */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                  <Gauge className="w-3.5 h-3.5 text-slate-400" /> Raw Repository
-                </div>
-                <div className="text-xl font-bold font-mono text-slate-200 mt-1">
-                  {pkg.budget_report.raw_repo_tokens.toLocaleString()}
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  tokens across {pkg.budget_report.raw_repo_files} files
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30">
-                <div className="text-[11px] text-cyan-300 font-medium">Compiled Pack</div>
-                <div className="text-xl font-bold font-mono text-cyan-200 mt-1">
-                  {pkg.budget_report.compiled_tokens.toLocaleString()}
-                </div>
-                <div className="text-[11px] text-cyan-400/80">
-                  within {pkg.budget_report.token_budget.toLocaleString()} cap · {pkg.elapsed_ms} ms
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-                <div className="text-[11px] text-emerald-300 font-medium">Tokens Saved</div>
-                <div className="text-xl font-bold font-mono text-emerald-300 mt-1">
-                  {pkg.budget_report.tokens_saved_pct}%
-                </div>
-                <div className="text-[11px] text-emerald-400/80">
-                  {pkg.budget_report.tokens_saved > 0
-                    ? `-${pkg.budget_report.tokens_saved.toLocaleString()} tokens eliminated`
-                    : 'Compact repo — structured sections added'}
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30">
-                <div className="text-[11px] text-indigo-300 font-medium">Compression Ratio</div>
-                <div className="text-xl font-bold font-mono text-indigo-200 mt-1">
-                  {pkg.budget_report.compression_ratio}x
-                </div>
-                <div className="text-[11px] text-indigo-400/80">
-                  {pkg.relevant_files.length} files · {pkg.memories.length} memories · {pkg.risks.length} risks
-                </div>
-              </div>
+        {/* Right 8 cols: Asymmetrical Telemetry & Output Stage */}
+        <div className="lg:col-span-8 space-y-5">
+          {error && (
+            <div
+              style={{
+                backgroundColor: 'var(--status-block-bg)',
+                borderColor: 'var(--status-block)',
+                color: 'var(--status-block)',
+              }}
+              className="p-3.5 rounded-md border text-xs"
+            >
+              {error}
             </div>
+          )}
 
-            {/* Output Tabs */}
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setViewTab('breakdown')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    viewTab === 'breakdown'
-                      ? 'bg-slate-800 text-cyan-300'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Structured Breakdown ({pkg.sections.length} Sections)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewTab('markdown')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    viewTab === 'markdown'
-                      ? 'bg-slate-800 text-cyan-300'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Compiled Agent Prompt (Markdown)
-                </button>
-              </div>
+          {!pkg ? (
+            <div
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+              }}
+              className="p-10 rounded-lg border border-dashed text-left space-y-2"
+            >
+              <div className="text-sm font-semibold">No context pack compiled yet</div>
+              <p style={{ color: 'var(--text-secondary)' }} className="text-xs max-w-md leading-relaxed">
+                Configure your task, profile, and token budget on the left rail, then compile to inspect exact token savings and copy the ready-to-paste agent prompt.
+              </p>
             </div>
-
-            {viewTab === 'breakdown' ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {pkg.sections.map((sec) => {
-                  const pct = Math.min(100, Math.round((sec.used_tokens / Math.max(sec.allocated_budget, 1)) * 100));
-                  const Icon =
-                    sec.name === 'primary_chunks'
-                      ? FileCode
-                      : sec.name === 'dependencies'
-                      ? GitBranch
-                      : sec.name === 'memories'
-                      ? Bookmark
-                      : sec.name === 'risks'
-                      ? ShieldAlert
-                      : sec.name === 'tests'
-                      ? TestTube2
-                      : Layers;
-                  return (
-                    <div
-                      key={sec.name}
-                      className="p-4 rounded-xl bg-slate-900/75 border border-slate-800 flex flex-col gap-2.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Icon className="w-4 h-4 text-cyan-400" />
-                          <h2 className="text-xs font-bold text-slate-100">{sec.title}</h2>
-                        </div>
-                        <span className="text-[11px] font-mono text-slate-400">
-                          {sec.used_tokens} / {sec.allocated_budget} tok
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                      <pre className="text-[11px] font-mono text-slate-300 bg-slate-950/90 border border-slate-800/80 rounded-lg p-3 overflow-x-auto max-h-48 whitespace-pre-wrap">
-                        {sec.content_markdown}
-                      </pre>
+          ) : (
+            <>
+              {/* Asymmetrical Telemetry Strip (dominant compression figure left + ledger right) */}
+              <div
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-default)',
+                }}
+                className="rounded-lg border p-5 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center"
+              >
+                <div className="sm:col-span-5 flex items-baseline gap-3">
+                  <span
+                    style={{ color: 'var(--accent-primary)' }}
+                    className="text-4xl font-mono font-bold tabular-nums leading-none"
+                  >
+                    {pkg.budget_report.compression_ratio}x
+                  </span>
+                  <div className="space-y-0.5">
+                    <StatusBadge tone="pass">
+                      {pkg.budget_report.tokens_saved_pct}% saved
+                    </StatusBadge>
+                    <div style={{ color: 'var(--text-muted)' }} className="text-[11px] font-mono">
+                      {pkg.elapsed_ms} ms
                     </div>
+                  </div>
+                </div>
+
+                <div
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                  className="sm:col-span-7 sm:border-l sm:pl-5 grid grid-cols-3 gap-3 font-mono"
+                >
+                  <div>
+                    <div style={{ color: 'var(--text-muted)' }} className="text-[10px] uppercase">
+                      Raw Repo
+                    </div>
+                    <div className="text-sm font-semibold tabular-nums mt-0.5">
+                      {pkg.budget_report.raw_repo_tokens.toLocaleString()}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ color: 'var(--text-muted)' }} className="text-[10px] uppercase">
+                      Compiled
+                    </div>
+                    <div className="text-sm font-semibold tabular-nums mt-0.5">
+                      {pkg.budget_report.compiled_tokens.toLocaleString()}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ color: 'var(--text-muted)' }} className="text-[10px] uppercase">
+                      Included
+                    </div>
+                    <div className="text-sm font-semibold tabular-nums mt-0.5">
+                      {pkg.relevant_files.length}f · {pkg.memories.length}m
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Output Mode Tabs */}
+              <div
+                style={{ borderColor: 'var(--border-subtle)' }}
+                className="flex items-center gap-1 border-b"
+              >
+                {[
+                  { id: 'breakdown' as const, label: `Structured Sections (${pkg.sections.length})` },
+                  { id: 'markdown' as const, label: 'Compiled Markdown Prompt' },
+                ].map((t) => {
+                  const active = viewTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setViewTab(t.id)}
+                      style={{
+                        color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        borderBottomColor: active ? 'var(--accent-primary)' : 'transparent',
+                      }}
+                      className="px-3 py-2 text-xs font-medium border-b-2 -mb-px cursor-pointer"
+                    >
+                      {t.label}
+                    </button>
                   );
                 })}
               </div>
-            ) : (
-              <pre className="text-xs font-mono text-slate-200 bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto max-h-[46vh] whitespace-pre-wrap">
-                {pkg.compiled_markdown}
-              </pre>
-            )}
-          </div>
-        )}
+
+              {viewTab === 'breakdown' ? (
+                <div className="space-y-3">
+                  {pkg.sections.map((sec) => {
+                    const pct = Math.min(
+                      100,
+                      Math.round((sec.used_tokens / Math.max(sec.allocated_budget, 1)) * 100)
+                    );
+                    const Icon =
+                      sec.name === 'primary_chunks'
+                        ? FileCode
+                        : sec.name === 'dependencies'
+                        ? GitBranch
+                        : sec.name === 'memories'
+                        ? Bookmark
+                        : sec.name === 'risks'
+                        ? ShieldAlert
+                        : sec.name === 'tests'
+                        ? TestTube2
+                        : Layers;
+                    return (
+                      <div
+                        key={sec.name}
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                        className="p-4 rounded-lg border space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2">
+                            <Icon className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
+                            <h3 className="text-xs font-semibold">{sec.title}</h3>
+                          </div>
+                          <span
+                            style={{ color: 'var(--text-muted)' }}
+                            className="text-[11px] font-mono tabular-nums"
+                          >
+                            {sec.used_tokens} / {sec.allocated_budget} tok
+                          </span>
+                        </div>
+                        <div
+                          style={{ backgroundColor: 'var(--bg-inset)' }}
+                          className="h-1 rounded-full overflow-hidden"
+                        >
+                          <div
+                            style={{ width: `${pct}%`, backgroundColor: 'var(--accent-primary)' }}
+                            className="h-full"
+                          />
+                        </div>
+                        <pre
+                          style={{
+                            backgroundColor: 'var(--bg-inset)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }}
+                          className="text-[11px] font-mono border rounded-md p-3 overflow-x-auto max-h-48 whitespace-pre-wrap"
+                        >
+                          {sec.content_markdown}
+                        </pre>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <pre
+                  style={{
+                    backgroundColor: 'var(--bg-inset)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                  className="text-xs font-mono border rounded-lg p-4 overflow-x-auto max-h-[60vh] whitespace-pre-wrap"
+                >
+                  {pkg.compiled_markdown}
+                </pre>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </UltimateModal>
   );

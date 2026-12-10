@@ -1,15 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
-  FileCode,
-  ShieldCheck,
-  Bookmark,
-  Cpu,
   ArrowRight,
   Flame,
   Network,
   Layers,
   Sparkles,
   AlertTriangle,
+  Bookmark,
+  Cpu,
 } from 'lucide-react';
 import type {
   AnalystsHubReport,
@@ -26,7 +24,6 @@ import {
   getRetrievalIndexStatus,
   runAutonomousAnalysts,
 } from '../../services/api';
-import { MetricCard } from '../ui/MetricCard';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { WorkspaceId } from '../ui/AppShell';
 
@@ -92,7 +89,7 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
       ? 'block'
       : analysts?.ship_verdict === 'WARN'
       ? 'warn'
-      : 'default';
+      : 'neutral';
 
   const topHotspots = (gitChurn?.files || []).slice(0, 5);
   const maxChurn = Math.max(1, ...topHotspots.map((h) => h.total_commits || 1));
@@ -100,102 +97,225 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto">
-      <div className="max-w-[1360px] mx-auto p-6 space-y-6">
-        {/* 1. Compact Header Row */}
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl font-semibold tracking-tight">{repoName}</h1>
-              {frameworks?.detected_frameworks?.slice(0, 4).map((fw) => (
-                <StatusBadge key={fw} tone="neutral">
-                  {fw}
-                </StatusBadge>
-              ))}
-            </div>
-            <p
-              style={{ color: 'var(--text-muted)' }}
-              className="text-xs font-mono truncate max-w-2xl"
-            >
-              {currentRepoPath || 'No repository path'}
-            </p>
-          </div>
+      <div className="max-w-[1380px] mx-auto p-6 space-y-6">
+        {/* 1. Asymmetrical Top Hero (7 cols dominant Ship Verdict + 5 cols stacked Telemetry Rail) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Left 7 cols: Dominant Repository & Verdict Anchor */}
+          <section
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-default)',
+            }}
+            className="lg:col-span-7 rounded-lg border p-5 flex flex-col justify-between gap-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-xl font-semibold tracking-tight">{repoName}</h1>
+                  {frameworks?.detected_frameworks?.slice(0, 3).map((fw) => (
+                    <StatusBadge key={fw} tone="neutral">
+                      {fw}
+                    </StatusBadge>
+                  ))}
+                </div>
+                <p
+                  style={{ color: 'var(--text-muted)' }}
+                  className="text-xs font-mono truncate max-w-xl"
+                >
+                  {currentRepoPath || 'No repository path'}
+                </p>
+              </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onSelectWorkspace('graph')}
+                  style={{
+                    backgroundColor: 'var(--bg-inset)',
+                    borderColor: 'var(--border-default)',
+                    color: 'var(--text-primary)',
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                >
+                  <Network className="w-3.5 h-3.5" />
+                  Graph
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectWorkspace('context')}
+                  style={{
+                    backgroundColor: 'var(--accent-primary)',
+                    color: 'var(--text-inverse)',
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  Compile Context
+                </button>
+              </div>
+            </div>
+
+            {/* Oversized Grade + Verdict Strip */}
+            <div
+              style={{ borderColor: 'var(--border-subtle)' }}
+              className="pt-4 border-t flex flex-wrap items-end justify-between gap-4"
+            >
+              <div className="flex items-baseline gap-4">
+                <div
+                  style={{
+                    color:
+                      verdictTone === 'pass'
+                        ? 'var(--status-pass)'
+                        : verdictTone === 'block'
+                        ? 'var(--status-block)'
+                        : verdictTone === 'warn'
+                        ? 'var(--status-warn)'
+                        : 'var(--text-muted)',
+                  }}
+                  className="text-4xl font-mono font-bold leading-none tabular-nums"
+                >
+                  {analysts ? analysts.overall_grade : '—'}
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <StatusBadge tone={verdictTone}>
+                      {analysts ? `SHIP: ${analysts.ship_verdict}` : 'SCANNING'}
+                    </StatusBadge>
+                    {analysts && (
+                      <span className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
+                        {analysts.overall_score}/100
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ color: 'var(--text-muted)' }} className="text-xs">
+                    {analysts
+                      ? `${analysts.critical_count} critical · ${analysts.high_count} high · ${analysts.total_findings} total findings`
+                      : 'Running 5 autonomous analysts...'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onSelectWorkspace('analysts')}
+                style={{ color: 'var(--accent-primary)' }}
+                className="text-xs font-medium inline-flex items-center gap-1 hover:underline cursor-pointer"
+              >
+                Inspect 5 Analysts <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          </section>
+
+          {/* Right 5 cols: Stacked 2-Tier Telemetry Rail */}
+          <div className="lg:col-span-5 flex flex-col gap-4">
+            {/* Tier 1: Topology Ledger */}
             <button
               type="button"
               onClick={() => onSelectWorkspace('graph')}
               style={{
                 backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-default)',
-                color: 'var(--text-primary)',
+                borderColor: 'var(--border-subtle)',
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border text-xs font-medium hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              className="flex-1 p-4 rounded-lg border text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer flex items-center justify-between gap-4"
             >
-              <Network className="w-3.5 h-3.5" />
-              Open Graph
+              <div>
+                <div
+                  style={{ color: 'var(--text-muted)' }}
+                  className="text-[10px] font-mono uppercase tracking-wider"
+                >
+                  Topology Ledger
+                </div>
+                <div className="mt-1.5 flex items-baseline gap-4 font-mono tabular-nums">
+                  <span>
+                    <strong className="text-xl">{summary?.total_files ?? '—'}</strong>{' '}
+                    <span style={{ color: 'var(--text-muted)' }} className="text-xs">files</span>
+                  </span>
+                  <span>
+                    <strong className="text-xl">{summary?.total_symbols ?? '—'}</strong>{' '}
+                    <span style={{ color: 'var(--text-muted)' }} className="text-xs">symbols</span>
+                  </span>
+                  <span>
+                    <strong className="text-xl">{summary?.total_dependencies ?? '—'}</strong>{' '}
+                    <span style={{ color: 'var(--text-muted)' }} className="text-xs">edges</span>
+                  </span>
+                </div>
+              </div>
+              <Network className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
             </button>
-            <button
-              type="button"
-              onClick={() => onSelectWorkspace('context')}
-              style={{
-                backgroundColor: 'var(--accent-primary)',
-                color: 'var(--text-inverse)',
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold cursor-pointer"
-            >
-              <Layers className="w-3.5 h-3.5" />
-              Compile Context
-            </button>
+
+            {/* Tier 2: Uneven 7 / 5 Split (Retrieval Index + Memories) */}
+            <div className="grid grid-cols-12 gap-4">
+              <button
+                type="button"
+                onClick={onOpenSearch}
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+                className="col-span-7 p-4 rounded-lg border text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    style={{ color: 'var(--text-muted)' }}
+                    className="text-[10px] font-mono uppercase tracking-wider"
+                  >
+                    Retrieval Index
+                  </span>
+                  <Cpu
+                    className="w-3.5 h-3.5"
+                    style={{
+                      color: indexStatus?.has_semantic_index
+                        ? 'var(--accent-live)'
+                        : 'var(--text-muted)',
+                    }}
+                  />
+                </div>
+                <div className="mt-1.5 text-lg font-mono font-semibold tabular-nums">
+                  {indexStatus ? `${indexStatus.live_doc_count}` : '—'}{' '}
+                  <span style={{ color: 'var(--text-muted)' }} className="text-xs font-normal">
+                    chunks
+                  </span>
+                </div>
+                <div style={{ color: 'var(--text-secondary)' }} className="text-[11px] truncate mt-0.5">
+                  {indexStatus?.has_semantic_index
+                    ? `HNSW active (${indexStatus.semantic_vectors} vec)`
+                    : 'BM25 mmap · Build HNSW'}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectWorkspace('memory')}
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+                className="col-span-5 p-4 rounded-lg border text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    style={{ color: 'var(--text-muted)' }}
+                    className="text-[10px] font-mono uppercase tracking-wider"
+                  >
+                    Memory
+                  </span>
+                  <Bookmark className="w-3.5 h-3.5" style={{ color: 'var(--accent-live)' }} />
+                </div>
+                <div className="mt-1.5 text-lg font-mono font-semibold tabular-nums">
+                  {memories.length}
+                </div>
+                <div style={{ color: 'var(--text-secondary)' }} className="text-[11px] truncate mt-0.5">
+                  Vault records
+                </div>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* 2. 4-Column KPI Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <MetricCard
-            label="Files & Symbols"
-            value={summary ? `${summary.total_files} / ${summary.total_symbols}` : '—'}
-            hint={summary ? `${summary.total_dependencies} deps · ${summary.total_modules} modules` : 'Loading graph...'}
-            icon={<FileCode className="w-4 h-4" />}
-            onClick={() => onSelectWorkspace('graph')}
-          />
-          <MetricCard
-            label="Ship Verdict"
-            value={analysts ? `${analysts.ship_verdict} · ${analysts.overall_grade}` : 'Scanning...'}
-            hint={
-              analysts
-                ? `${analysts.overall_score}/100 · ${analysts.critical_count} critical, ${analysts.high_count} high`
-                : 'Running 5 autonomous analysts'
-            }
-            icon={<ShieldCheck className="w-4 h-4" />}
-            accent={verdictTone}
-            onClick={() => onSelectWorkspace('analysts')}
-          />
-          <MetricCard
-            label="Repository Memories"
-            value={memories.length}
-            hint="Persistent ADRs, bug history & architecture notes"
-            icon={<Bookmark className="w-4 h-4" />}
-            onClick={() => onSelectWorkspace('memory')}
-          />
-          <MetricCard
-            label="Retrieval Index"
-            value={indexStatus ? `${indexStatus.live_doc_count} chunks` : '—'}
-            hint={
-              indexStatus?.has_semantic_index
-                ? `HNSW ready (${indexStatus.semantic_vectors} vectors)`
-                : 'BM25 mmap active · Build HNSW in Ctrl+K'
-            }
-            icon={<Cpu className="w-4 h-4" />}
-            accent={indexStatus?.has_semantic_index ? 'live' : 'default'}
-            onClick={onOpenSearch}
-          />
-        </div>
-
-        {/* 3. 2-Column Actionable Bento (65% / 35%) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Left Column (8 cols) */}
+        {/* 2. Asymmetrical Body (8 cols Findings + Quick Compiler / 4 cols Hotspots + Memories) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div className="lg:col-span-8 space-y-5">
-            {/* Priority Findings */}
+            {/* Priority Findings Ledger */}
             <section
               style={{
                 backgroundColor: 'var(--bg-surface)',
@@ -217,15 +337,12 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
                   style={{ color: 'var(--accent-primary)' }}
                   className="text-xs font-medium inline-flex items-center gap-1 cursor-pointer hover:underline"
                 >
-                  Open Analysts Hub <ArrowRight className="w-3 h-3" />
+                  All Findings <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
 
               {topFindings.length === 0 ? (
-                <div
-                  style={{ color: 'var(--text-secondary)' }}
-                  className="p-6 text-xs text-center"
-                >
+                <div style={{ color: 'var(--text-secondary)' }} className="p-6 text-xs">
                   {analysts
                     ? 'No critical or high blockers detected across the 5 specialists.'
                     : 'Evaluating architecture, security, performance, refactoring, and testing...'}
@@ -281,7 +398,7 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
               )}
             </section>
 
-            {/* Quick Context Compiler Widget */}
+            {/* Quick Context Compiler */}
             <section
               style={{
                 backgroundColor: 'var(--bg-surface)',
@@ -295,7 +412,7 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
                   <h2 className="text-[13px] font-semibold">Quick Context Compiler</h2>
                 </div>
                 <span style={{ color: 'var(--text-muted)' }} className="text-[11px] font-mono">
-                  Token-budgeted AI agent pack
+                  Token-budgeted agent pack
                 </span>
               </div>
               <form
@@ -331,9 +448,8 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
             </section>
           </div>
 
-          {/* Right Column (4 cols) */}
           <div className="lg:col-span-4 space-y-5">
-            {/* Hotspot Files (Git Churn) */}
+            {/* Churn Hotspots */}
             <section
               style={{
                 backgroundColor: 'var(--bg-surface)',
@@ -358,7 +474,7 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
                   No git churn history available for this repository.
                 </div>
               ) : (
-                <div className="p-3 space-y-2.5">
+                <div className="p-3.5 space-y-3">
                   {topHotspots.map((h) => {
                     const pct = Math.max(8, Math.round(((h.total_commits || 1) / maxChurn) * 100));
                     return (
@@ -373,12 +489,12 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
                             {h.relative_path || h.file_path}
                           </span>
                           <span style={{ color: 'var(--text-muted)' }} className="shrink-0">
-                            {h.total_commits} commits
+                            {h.total_commits}
                           </span>
                         </div>
                         <div
                           style={{ backgroundColor: 'var(--bg-inset)' }}
-                          className="h-1.5 rounded-full overflow-hidden"
+                          className="h-1 rounded-full overflow-hidden"
                         >
                           <div
                             style={{
@@ -422,7 +538,7 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
               </div>
               {memories.length === 0 ? (
                 <div style={{ color: 'var(--text-secondary)' }} className="p-4 text-xs">
-                  No memories stored yet. Open the Memory Vault to auto-mine architectural decisions.
+                  No memories stored yet. Open the Memory Vault to auto-mine decisions.
                 </div>
               ) : (
                 <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
