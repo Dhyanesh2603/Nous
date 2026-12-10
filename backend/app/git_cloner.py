@@ -49,47 +49,56 @@ class GitCloner:
         clean_name = clean_name.strip("_") or "cloned_repo"
         target_dir = self.cache_dir / clean_name
 
-        # If repo directory exists, remove or update
+        git_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+
+        # If repo directory exists, try a fast non-interactive pull
         if target_dir.exists():
             try:
-                # If shallow clone exists, unshallow to get full history
-                if (target_dir / ".git" / "shallow").exists():
-                    subprocess.run(["git", "-C", str(target_dir), "fetch", "--unshallow"], capture_output=True, timeout=60)
-                else:
-                    subprocess.run(["git", "-C", str(target_dir), "fetch", "--all", "--tags"], capture_output=True, timeout=30)
-
                 pull_cmd = ["git", "-C", str(target_dir), "pull", "--ff-only"]
-                res = subprocess.run(pull_cmd, capture_output=True, text=True, timeout=30)
+                res = subprocess.run(
+                    pull_cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    env=git_env,
+                )
                 if res.returncode == 0:
                     return str(target_dir.resolve()), clean_name
             except Exception:
                 pass
-            
+
             # If pull fails or not clean, remove and re-clone
             try:
                 shutil.rmtree(target_dir, ignore_errors=True)
             except Exception:
                 pass
 
-        # Execute git clone with full commit history for Time Machine, Drift, & Git Churn
-        cmd = ["git", "clone"]
+        # Fast shallow clone (--depth 50 --single-branch) keeps 50 commits for Time Machine / Drift / Churn
+        cmd = ["git", "clone", "--depth", "50", "--single-branch"]
         if branch:
             cmd.extend(["--branch", branch])
         cmd.extend([normalized_url, str(target_dir)])
 
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=git_env)
             if proc.returncode != 0:
-                # Fallback to depth 100 if full clone failed
-                cmd_shallow = ["git", "clone", "--depth", "100"]
+                if target_dir.exists():
+                    shutil.rmtree(target_dir, ignore_errors=True)
+                # Fallback to minimal depth 1 clone
+                cmd_shallow = ["git", "clone", "--depth", "1"]
                 if branch:
                     cmd_shallow.extend(["--branch", branch])
                 cmd_shallow.extend([normalized_url, str(target_dir)])
-                proc_shallow = subprocess.run(cmd_shallow, capture_output=True, text=True, timeout=120)
+                proc_shallow = subprocess.run(
+                    cmd_shallow, capture_output=True, text=True, timeout=45, env=git_env
+                )
                 if proc_shallow.returncode != 0:
-                    raise RuntimeError(f"Git clone failed: {proc.stderr or proc.stdout}")
+                    err_detail = (proc_shallow.stderr or proc.stderr or proc.stdout or "").strip()
+                    raise RuntimeError(f"Git clone failed: {err_detail}")
         except subprocess.TimeoutExpired:
-            raise RuntimeError("Git clone timed out after 180 seconds.")
+            if target_dir.exists():
+                shutil.rmtree(target_dir, ignore_errors=True)
+            raise RuntimeError("Git clone timed out after 60 seconds. Check URL or network access.")
         except FileNotFoundError:
             raise RuntimeError("'git' command not found on host system. Please ensure git is installed.")
 
