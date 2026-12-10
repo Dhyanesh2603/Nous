@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Layers,
   Sparkles,
@@ -55,10 +55,21 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
   const [pkg, setPkg] = useState<CompiledContextPackage | null>(null);
   const [viewTab, setViewTab] = useState<'breakdown' | 'markdown'>('breakdown');
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const compileReqIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCompile = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!task.trim()) return;
+    const reqId = ++compileReqIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
@@ -73,19 +84,41 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
         focus_files: focusFiles,
         fusion_method: fusionMethod,
       });
+      if (reqId !== compileReqIdRef.current) return;
       setPkg(res);
     } catch (err: any) {
+      if (reqId !== compileReqIdRef.current) return;
       setError(err?.response?.data?.detail || 'Failed to compile context package.');
     } finally {
-      setIsLoading(false);
+      if (reqId === compileReqIdRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   const handleCopyMarkdown = async () => {
     if (!pkg?.compiled_markdown) return;
-    await navigator.clipboard.writeText(pkg.compiled_markdown);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(pkg.compiled_markdown);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = pkg.compiled_markdown;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError('Clipboard write failed. Please copy the Markdown tab manually.');
+    }
   };
 
   return (

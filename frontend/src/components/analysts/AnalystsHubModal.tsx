@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -51,8 +51,10 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onCl
   const [selectedAnalyst, setSelectedAnalyst] = useState<AnalystName | 'all'>('all');
   const [savedFindingIds, setSavedFindingIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const runReqIdRef = useRef(0);
 
   const executeRun = async (autoMem = recordToMemory) => {
+    const reqId = ++runReqIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
@@ -61,11 +63,15 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onCl
         scope_files: scopeFiles,
         record_to_memory: autoMem,
       });
+      if (reqId !== runReqIdRef.current) return;
       setReport(res);
     } catch (err: any) {
+      if (reqId !== runReqIdRef.current) return;
       setError(err?.response?.data?.detail || 'Failed to run autonomous analysts.');
     } finally {
-      setIsLoading(false);
+      if (reqId === runReqIdRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -87,8 +93,8 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onCl
         tags: ['analyst', finding.analyst, finding.severity],
       });
       setSavedFindingIds((prev) => new Set(prev).add(finding.id));
-    } catch {
-      // ignore duplicate
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || 'Failed to save finding to Repository Memory.');
     }
   };
 

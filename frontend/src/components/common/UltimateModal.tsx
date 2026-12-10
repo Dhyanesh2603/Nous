@@ -33,6 +33,8 @@ export const UltimateModal: React.FC<UltimateModalProps> = ({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pressedOutsideRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -49,11 +51,11 @@ export const UltimateModal: React.FC<UltimateModalProps> = ({
     if (!dlg) return;
     const handleClose = () => {
       dlg.returnValue = '';
-      onClose();
+      onCloseRef.current();
     };
     dlg.addEventListener('close', handleClose);
     return () => dlg.removeEventListener('close', handleClose);
-  }, [onClose]);
+  }, []);
 
   const isOutside = (e: React.PointerEvent<HTMLDialogElement>) => {
     const dlg = dialogRef.current;
