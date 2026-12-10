@@ -763,6 +763,21 @@ class CodebaseQAAgent:
                     anchor_file = top.relative_path
                     anchor_file_path = top.file_path
                     anchor_label = f"{top.symbol_name} ({top.relative_path}:{top.start_line}-{top.end_line})"
+        elif anchor_file:
+            quoted_path = f'"{anchor_file}"' if any(c in anchor_file for c in " ()") else anchor_file
+            file_hits = self._run_dsl_step(
+                trace,
+                evidence,
+                f"path:{quoted_path}",
+                reason=f"Locate AST chunks inside target file '{anchor_file}'",
+            )
+            if file_hits:
+                top = file_hits[0]
+                anchor_file = top.relative_path
+                anchor_file_path = top.file_path
+                anchor_sym = top.symbol_name
+                anchor_sym_id = top.symbol_id
+                anchor_label = anchor_file
         else:
             hyb_hits = self._run_hybrid_step(
                 trace,

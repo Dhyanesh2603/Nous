@@ -24,5 +24,5 @@ def get_analysts_catalog():
 def run_autonomous_analysts(request: AnalystsRunRequest):
     if not app_state.scanner:
         raise HTTPException(status_code=400, detail="No repository loaded.")
-    hub = AutonomousAnalystsHub(app_state.scanner)
+    hub = AutonomousAnalystsHub(app_state.scanner, memory_store=app_state.get_memory_store())
     return hub.run(request)

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Plug,
   Copy,
@@ -40,38 +40,87 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
   const [toolOutput, setToolOutput] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const toolReqIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
-    fetchMCPConfigs().then(setConfigs).catch(() => {});
-    fetchMCPTools().then(setToolsData).catch(() => {});
+    let cancelled = false;
+    setLoadError(null);
+    Promise.all([fetchMCPConfigs(), fetchMCPTools()])
+      .then(([cfg, tools]) => {
+        if (cancelled) return;
+        setConfigs(cfg);
+        setToolsData(tools);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setLoadError(err?.response?.data?.detail || 'Failed to load MCP server configuration.');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   const handleCopy = async (text: string, key: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1800);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedKey(key);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      setLoadError('Clipboard write failed. Please select and copy the snippet manually.');
+    }
   };
 
   const handleSelectTool = (name: string) => {
+    toolReqIdRef.current += 1;
     setSelectedTool(name);
     setArgsJson(TOOL_PRESETS[name] || '{}');
     setToolOutput(null);
     setError(null);
+    setIsRunning(false);
   };
 
   const handleRunTool = async () => {
+    const reqId = ++toolReqIdRef.current;
     setIsRunning(true);
     setError(null);
     try {
       const parsed = JSON.parse(argsJson || '{}');
       const res = await callMCPTool(selectedTool, parsed);
+      if (reqId !== toolReqIdRef.current) return;
       const text = res.content?.[0]?.text || JSON.stringify(res, null, 2);
       setToolOutput(text);
     } catch (err: any) {
+      if (reqId !== toolReqIdRef.current) return;
       setError(err?.response?.data?.detail || err?.message || 'Failed to invoke MCP tool.');
     } finally {
-      setIsRunning(false);
+      if (reqId === toolReqIdRef.current) {
+        setIsRunning(false);
+      }
     }
   };
 
@@ -114,6 +163,12 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
             Protocol {configs?.protocol_version || '2024-11-05'} · HTTP + stdio
           </div>
         </div>
+
+        {loadError && (
+          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs">
+            {loadError}
+          </div>
+        )}
 
         {tab === 'connect' ? (
           <div className="space-y-4">

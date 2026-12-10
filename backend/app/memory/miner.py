@@ -96,7 +96,11 @@ class DevelopmentMemoryMiner:
 
         # 2. Mine legacy safety flags (DO_NOT_REMOVE, HACK, FIXME, WORKAROUND)
         detector = LegacyFlagDetector()
-        repo_root = getattr(self.scanner, "root_dir", ".")
+        repo_root = getattr(
+            self.scanner,
+            "base_dir",
+            getattr(self.scanner.search_engine, "root_dir", getattr(self.scanner, "root_dir", ".")),
+        )
         file_asts = getattr(self.scanner, "file_asts", {}) or {}
         important_flag_types = {"DO_NOT_REMOVE", "HACK", "FIXME", "WORKAROUND", "DEPRECATED"}
         collected_flags = []

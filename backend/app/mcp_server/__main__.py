@@ -37,6 +37,15 @@ def main() -> int:
         sys.stderr.write(f"[nous-mcp] Error: path does not exist: {repo_path}\n")
         return 1
 
+    # Preserve the real stdout stream for JSON-RPC 2.0 and redirect any stray
+    # print() diagnostics in scanners/analyzers to stderr.
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    protocol_out = sys.stdout
+    sys.stdout = sys.stderr
+
     from app.mcp_server.tools import NousMCPToolbox
     from app.memory import DevelopmentMemoryMiner
     from app.scanner import RepoScanner
@@ -50,9 +59,10 @@ def main() -> int:
 
     server = toolbox.build_server()
     try:
-        server.serve_stdio()
+        server.serve_stdio(in_stream=sys.stdin, out_stream=protocol_out)
     finally:
-        scanner.search_engine.close()
+        toolbox.close()
+        scanner.close()
     return 0
 
 

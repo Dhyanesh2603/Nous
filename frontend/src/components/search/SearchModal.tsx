@@ -497,16 +497,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     }
   }, []);
 
+  const searchReqIdRef = useRef(0);
+
   useEffect(() => {
     if (isOpen) {
       refreshIndexStatus();
-      setTimeout(() => {
-        if (activeTab === 'qa') {
-          qaInputRef.current?.focus();
-        } else {
-          inputRef.current?.focus();
-        }
-      }, 50);
     } else {
       setQuery('');
       setSmartResponse(null);
@@ -514,7 +509,19 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       setSelectedIndex(0);
       setIndexBanner(null);
     }
-  }, [isOpen, activeTab, refreshIndexStatus]);
+  }, [isOpen, refreshIndexStatus]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const t = setTimeout(() => {
+      if (activeTab === 'qa') {
+        qaInputRef.current?.focus();
+      } else {
+        inputRef.current?.focus();
+      }
+    }, 50);
+    return () => clearTimeout(t);
+  }, [isOpen, activeTab]);
 
   const effectiveCommandMode = activeTab === 'commands' || query.startsWith('>');
   const cleanCmdQuery = query.startsWith('>')
@@ -532,11 +539,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       )
     : commandActions;
 
-  // Debounced smart query (Hybrid + DSL auto-routing)
+  // Debounced smart query (Hybrid + DSL auto-routing) with stale-response guard
   useEffect(() => {
+    const reqId = ++searchReqIdRef.current;
     if (activeTab !== 'search' || !query.trim() || query.startsWith('>')) {
       setSmartResponse(null);
       setSearchError(null);
+      setIsLoading(false);
       return;
     }
 
@@ -549,10 +558,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         kind: selectedKind,
       })
         .then((res) => {
+          if (reqId !== searchReqIdRef.current) return;
           setSmartResponse(res);
           setSelectedIndex(0);
         })
         .catch((err: any) => {
+          if (reqId !== searchReqIdRef.current) return;
           const status = err?.response?.status;
           const data = err?.response?.data;
           if (status === 422 && data) {
@@ -572,7 +583,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           }
           setSmartResponse(null);
         })
-        .finally(() => setIsLoading(false));
+        .finally(() => {
+          if (reqId === searchReqIdRef.current) {
+            setIsLoading(false);
+          }
+        });
     }, 180);
 
     return () => clearTimeout(timer);
@@ -634,18 +649,21 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
+      e.stopPropagation();
       onClose();
       return;
     }
     if (activeTab === 'qa') return;
+    // Do not hijack Enter/Arrow keys when the user explicitly tabbed onto a button
+    const isFocusedButton = e.target instanceof HTMLButtonElement;
 
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown' && !isFocusedButton) {
       e.preventDefault();
       setSelectedIndex((prev) => (prev < currentResultCount - 1 ? prev + 1 : prev));
-    } else if (e.key === 'ArrowUp') {
+    } else if (e.key === 'ArrowUp' && !isFocusedButton) {
       e.preventDefault();
       setSelectedIndex((prev) => (prev > 0 ? prev - 1 : prev));
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && !isFocusedButton) {
       e.preventDefault();
       if (effectiveCommandMode) {
         filteredCommands[selectedIndex]?.action();

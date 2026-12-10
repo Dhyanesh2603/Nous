@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -55,7 +55,8 @@ from app.state import app_state
 async def lifespan(app: FastAPI):
     # Keep state clean until the user explicitly selects or ingests a repository
     yield
-    # Shutdown logic if any
+    # Release active scanners, mmap readers, and watchers cleanly on shutdown
+    app_state.reset()
 
 
 app = FastAPI(
@@ -142,10 +143,18 @@ if frontend_dist.exists() and (frontend_dist / "index.html").exists():
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        target = frontend_dist / full_path
-        if full_path and target.is_file():
-            return FileResponse(target)
-        return FileResponse(frontend_dist / "index.html")
+        # Never shadow unknown /api/* routes with 200 OK index.html
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        dist_root = frontend_dist.resolve()
+        if full_path:
+            try:
+                target = (dist_root / full_path).resolve()
+            except OSError:
+                raise HTTPException(status_code=400, detail="Invalid path")
+            if target.is_relative_to(dist_root) and target.is_file():
+                return FileResponse(target)
+        return FileResponse(dist_root / "index.html")
 else:
     @app.get("/")
     def root():

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   Plus,
@@ -55,45 +55,49 @@ export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({ isOpen, onCl
   const [newSymbols, setNewSymbols] = useState('');
   const [newTags, setNewTags] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const reqIdRef = useRef(0);
 
-  const loadMemories = async (typeFilter: MemoryType | 'all' = activeType) => {
+  const loadMemories = async (typeFilter: MemoryType | 'all' = activeType, searchText: string = query) => {
+    const reqId = ++reqIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetchMemories(typeFilter === 'all' ? undefined : { memory_type: typeFilter });
-      setMemories(res.memories);
-      setCounts({ all: res.stats.total, ...res.stats.by_type });
+      const trimmed = searchText.trim();
+      if (trimmed) {
+        const [searchRes, listRes] = await Promise.all([
+          searchMemories(trimmed, {
+            memory_type: typeFilter === 'all' ? undefined : typeFilter,
+          }),
+          fetchMemories(undefined),
+        ]);
+        if (reqId !== reqIdRef.current) return;
+        setMemories(searchRes.results.map((r) => r.record));
+        setCounts({ all: listRes.stats.total, ...listRes.stats.by_type });
+      } else {
+        const res = await fetchMemories(typeFilter === 'all' ? undefined : { memory_type: typeFilter });
+        if (reqId !== reqIdRef.current) return;
+        setMemories(res.memories);
+        setCounts({ all: res.stats.total, ...res.stats.by_type });
+      }
     } catch (err: any) {
+      if (reqId !== reqIdRef.current) return;
       setError(err?.response?.data?.detail || 'Failed to load repository memories.');
     } finally {
-      setIsLoading(false);
+      if (reqId === reqIdRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (isOpen) {
-      loadMemories(activeType);
+      loadMemories(activeType, query);
     }
   }, [isOpen, activeType]);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query.trim()) {
-      loadMemories(activeType);
-      return;
-    }
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await searchMemories(query.trim(), {
-        memory_type: activeType === 'all' ? undefined : activeType,
-      });
-      setMemories(res.results.map((r) => r.record));
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Search failed.');
-    } finally {
-      setIsLoading(false);
-    }
+    await loadMemories(activeType, query);
   };
 
   const handleMine = async () => {
@@ -141,10 +145,17 @@ export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({ isOpen, onCl
   };
 
   const handleDelete = async (id: string) => {
+    const target = memories.find((m) => m.id === id);
     try {
       await deleteMemory(id);
       setMemories((prev) => prev.filter((m) => m.id !== id));
-      setCounts((prev) => ({ ...prev, all: Math.max(0, (prev.all || 1) - 1) }));
+      setCounts((prev) => ({
+        ...prev,
+        all: Math.max(0, (prev.all || 1) - 1),
+        ...(target
+          ? { [target.memory_type]: Math.max(0, (prev[target.memory_type] || 1) - 1) }
+          : {}),
+      }));
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to delete memory.');
     }

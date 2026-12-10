@@ -157,17 +157,35 @@ export const RepositoryDashboard: React.FC<RepositoryDashboardProps> = ({
     : 'Repository';
 
   useEffect(() => {
+    let cancelled = false;
+    setFrameworks(null);
+    setGitChurn(null);
+
     fetchFrameworkOverview()
-      .then((res) => setFrameworks(res))
-      .catch((err) => console.error('Failed to load frameworks:', err));
+      .then((res) => {
+        if (!cancelled) setFrameworks(res);
+      })
+      .catch((err) => {
+        if (!cancelled) console.error('Failed to load frameworks:', err);
+      });
 
     fetchGitChurnReport()
-      .then((res) => setGitChurn(res))
-      .catch((err) => console.error('Failed to load git churn:', err));
+      .then((res) => {
+        if (!cancelled) setGitChurn(res);
+      })
+      .catch((err) => {
+        if (!cancelled) console.error('Failed to load git churn:', err);
+      });
 
     fetchWatchStatus()
-      .then((res) => setIsWatching(res.is_watching))
+      .then((res) => {
+        if (!cancelled) setIsWatching(res.is_watching);
+      })
       .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, [currentRepoPath]);
 
   const handleToggleWatch = async () => {

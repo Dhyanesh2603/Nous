@@ -24,7 +24,8 @@ class RepoScanner:
         self.file_asts: Dict[str, FileAST] = {}
         
         # In single file mode, root_dir parent is used for path relativity
-        base_dir = os.path.dirname(self.root_dir) if self.is_single_file else self.root_dir
+        self.base_dir = os.path.dirname(self.root_dir) if self.is_single_file else self.root_dir
+        base_dir = self.base_dir
         self.graph_store = GraphStore(base_dir)
         self.search_engine = PersistentSearchEngine(base_dir, index_dir=index_dir)
         self.analyzer = CodeQualityAnalyzer(self.graph_store)
@@ -54,6 +55,8 @@ class RepoScanner:
                 ]
                 
                 for filename in filenames:
+                    if filename.startswith("."):
+                        continue
                     file_path = os.path.join(dirpath, filename)
                     ext = Path(filename).suffix.lower()
                     
@@ -78,6 +81,11 @@ class RepoScanner:
             "total_routes": len(self.fact_store.routes),
             "languages": list({ast.language for ast in self.file_asts.values()}),
         }
+
+    def close(self) -> None:
+        """Release any open on-disk index mmap handles cleanly."""
+        if hasattr(self, "search_engine") and self.search_engine is not None:
+            self.search_engine.close()
 
     def _process_file(self, file_path: str):
         try:
