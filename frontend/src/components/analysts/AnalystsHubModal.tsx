@@ -8,18 +8,17 @@ import {
   Compass,
   Play,
   Loader2,
-  AlertTriangle,
-  CheckCircle2,
-  XCircle,
   BookmarkPlus,
 } from 'lucide-react';
-import type { AnalystName, AnalystsHubReport, ShipVerdict } from '../../types';
+import type { AnalystName, AnalystsHubReport } from '../../types';
 import { createMemory, runAutonomousAnalysts } from '../../services/api';
 import { UltimateModal } from '../common/UltimateModal';
+import { StatusBadge } from '../ui/StatusBadge';
 
 interface AnalystsHubModalProps {
   isOpen: boolean;
   onClose: () => void;
+  inline?: boolean;
 }
 
 const ANALYST_ICONS: Record<AnalystName, React.ComponentType<{ className?: string }>> = {
@@ -30,20 +29,11 @@ const ANALYST_ICONS: Record<AnalystName, React.ComponentType<{ className?: strin
   testing: TestTube2,
 };
 
-const VERDICT_STYLE: Record<ShipVerdict, { bg: string; text: string; icon: React.ComponentType<{ className?: string }> }> = {
-  PASS: { bg: 'bg-emerald-500/15 border-emerald-500/40', text: 'text-emerald-300', icon: CheckCircle2 },
-  WARN: { bg: 'bg-amber-500/15 border-amber-500/40', text: 'text-amber-300', icon: AlertTriangle },
-  BLOCK: { bg: 'bg-rose-500/15 border-rose-500/40', text: 'text-rose-300', icon: XCircle },
-};
-
-const SEV_BADGE: Record<string, string> = {
-  critical: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-  high: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-  medium: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35',
-  low: 'bg-slate-800 text-slate-300 border-slate-700',
-};
-
-export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onClose }) => {
+export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({
+  isOpen,
+  onClose,
+  inline = false,
+}) => {
   const [report, setReport] = useState<AnalystsHubReport | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [scopeInput, setScopeInput] = useState('');
@@ -58,7 +48,10 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onCl
     setIsLoading(true);
     setError(null);
     try {
-      const scopeFiles = scopeInput.split(',').map((s) => s.trim()).filter(Boolean);
+      const scopeFiles = scopeInput
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       const res = await runAutonomousAnalysts({
         scope_files: scopeFiles,
         record_to_memory: autoMem,
@@ -69,16 +62,12 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onCl
       if (reqId !== runReqIdRef.current) return;
       setError(err?.response?.data?.detail || 'Failed to run autonomous analysts.');
     } finally {
-      if (reqId === runReqIdRef.current) {
-        setIsLoading(false);
-      }
+      if (reqId === runReqIdRef.current) setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    if (isOpen && !report) {
-      executeRun(false);
-    }
+    if (isOpen && !report) executeRun(false);
   }, [isOpen]);
 
   const handleSaveFinding = async (finding: AnalystsHubReport['top_blockers'][number]) => {
@@ -104,194 +93,268 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onCl
         .flatMap((a) => a.findings)
     : [];
 
+  const verdictTone =
+    report?.ship_verdict === 'PASS'
+      ? 'pass'
+      : report?.ship_verdict === 'BLOCK'
+      ? 'block'
+      : report?.ship_verdict === 'WARN'
+      ? 'warn'
+      : 'neutral';
+
   return (
     <UltimateModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Autonomous Software Analysts Hub"
-      subtitle="Coordinated 5-specialist review: Architecture · Security · Performance · Refactoring · Testing"
-      badge="Phase 11 · Multi-Analyst"
-      icon={<ShieldCheck className="w-5 h-5 text-emerald-400" />}
+      inline={inline}
+      title="Autonomous Software Analysts"
+      subtitle="Coordinated 5-specialist audit across Architecture, Security, Performance, Refactoring, and Testing"
+      badge="Multi-Analyst Hub"
+      icon={<ShieldCheck className="w-4 h-4" />}
     >
-      <div className="p-6 space-y-5">
-        {/* Run Controls */}
-        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between p-4 rounded-xl bg-slate-900/75 border border-slate-800">
-          <div className="flex-1 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-            <input
-              type="text"
-              value={scopeInput}
-              onChange={(e) => setScopeInput(e.target.value)}
-              placeholder="Optional scope files (comma-separated, leave blank for full repo)"
-              className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-            />
-            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer shrink-0">
+      <div className="max-w-[1400px] mx-auto p-6 space-y-6">
+        {/* Asymmetrical 5 / 7 Top Strip: Verdict Left + Scope & Run Controls Right */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-default)',
+            }}
+            className="lg:col-span-5 rounded-lg border p-5 flex items-center justify-between gap-4"
+          >
+            <div className="flex items-baseline gap-4">
+              <span
+                style={{
+                  color:
+                    verdictTone === 'pass'
+                      ? 'var(--status-pass)'
+                      : verdictTone === 'block'
+                      ? 'var(--status-block)'
+                      : verdictTone === 'warn'
+                      ? 'var(--status-warn)'
+                      : 'var(--text-muted)',
+                }}
+                className="text-4xl font-mono font-bold tabular-nums leading-none"
+              >
+                {report ? report.overall_grade : '—'}
+              </span>
+              <div className="space-y-1">
+                <StatusBadge tone={verdictTone}>
+                  {report ? `VERDICT: ${report.ship_verdict}` : 'READY'}
+                </StatusBadge>
+                <div style={{ color: 'var(--text-secondary)' }} className="text-xs font-mono">
+                  {report
+                    ? `${report.overall_score}/100 · ${report.critical_count} crit · ${report.high_count} high`
+                    : 'Run audit to compute score'}
+                </div>
+              </div>
+            </div>
+            {report && (
+              <span style={{ color: 'var(--text-muted)' }} className="text-[11px] font-mono">
+                {report.elapsed_ms} ms
+              </span>
+            )}
+          </div>
+
+          <div
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+            className="lg:col-span-7 rounded-lg border p-5 flex flex-col justify-center gap-3"
+          >
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value={scopeInput}
+                onChange={(e) => setScopeInput(e.target.value)}
+                placeholder="Optional scope files (comma-separated, blank = full repo)"
+                style={{
+                  backgroundColor: 'var(--bg-inset)',
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-primary)',
+                }}
+                className="flex-1 rounded-md border px-3 py-2 text-xs font-mono focus:outline-none focus:border-[var(--accent-primary)]"
+              />
+              <button
+                type="button"
+                onClick={() => executeRun(recordToMemory)}
+                disabled={isLoading}
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--text-inverse)',
+                }}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-xs font-semibold disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                {isLoading ? 'Running...' : 'Run Audit'}
+              </button>
+            </div>
+            <label
+              style={{ color: 'var(--text-secondary)' }}
+              className="inline-flex items-center gap-2 text-xs cursor-pointer"
+            >
               <input
                 type="checkbox"
                 checked={recordToMemory}
                 onChange={(e) => setRecordToMemory(e.target.checked)}
-                className="rounded border-slate-700"
               />
-              Persist blockers to Memory
+              Persist critical & high blockers to Repository Memory
             </label>
           </div>
-          <button
-            type="button"
-            onClick={() => executeRun(recordToMemory)}
-            disabled={isLoading}
-            className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 hover:from-emerald-400 hover:to-cyan-400 disabled:opacity-50 cursor-pointer shrink-0"
-          >
-            {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-            {isLoading ? 'Running 5 Analysts...' : 'Run Full Audit'}
-          </button>
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs">
+          <div
+            style={{
+              backgroundColor: 'var(--status-block-bg)',
+              borderColor: 'var(--status-block)',
+              color: 'var(--status-block)',
+            }}
+            className="p-3 rounded-md border text-xs"
+          >
             {error}
           </div>
         )}
 
+        {/* Asymmetrical 4 / 8 Body: Vertical Specialist Rail Left + Findings Ledger Right */}
         {report && (
-          <>
-            {/* Verdict Banner */}
-            {(() => {
-              const vs = VERDICT_STYLE[report.ship_verdict];
-              const VerdictIcon = vs.icon;
-              return (
-                <div className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${vs.bg}`}>
-                  <div className="flex items-center gap-3">
-                    <VerdictIcon className={`w-7 h-7 ${vs.text}`} />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className={`text-sm font-extrabold tracking-wide ${vs.text}`}>
-                          SHIP VERDICT: {report.ship_verdict}
-                        </span>
-                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-950/70 text-slate-200">
-                          Grade {report.overall_grade} ({report.overall_score}/100)
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-300 mt-0.5">
-                        {report.total_findings} total findings ({report.critical_count} critical, {report.high_count} high) ·{' '}
-                        {report.scope_mode === 'scoped' ? `Scoped to ${report.scope_files.length} file(s)` : 'Full repository'} ·{' '}
-                        {report.elapsed_ms} ms
-                        {report.memories_recorded > 0 && ` · ${report.memories_recorded} saved to Memory`}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-4 space-y-2">
+              <button
+                type="button"
+                onClick={() => setSelectedAnalyst('all')}
+                style={{
+                  backgroundColor:
+                    selectedAnalyst === 'all' ? 'var(--accent-primary-soft)' : 'var(--bg-surface)',
+                  borderColor:
+                    selectedAnalyst === 'all' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  color:
+                    selectedAnalyst === 'all' ? 'var(--accent-primary)' : 'var(--text-primary)',
+                }}
+                className="w-full px-3.5 py-2.5 rounded-lg border text-left flex items-center justify-between text-xs font-semibold cursor-pointer"
+              >
+                <span>All 5 Specialists</span>
+                <span className="font-mono">{report.total_findings}</span>
+              </button>
 
-            {/* 5 Specialist Scorecard Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
               {report.analysts.map((a) => {
                 const Icon = ANALYST_ICONS[a.analyst];
-                const isSelected = selectedAnalyst === a.analyst;
+                const active = selectedAnalyst === a.analyst;
+                const statusTone =
+                  a.status === 'PASS' ? 'pass' : a.status === 'BLOCK' ? 'block' : 'warn';
                 return (
                   <button
                     key={a.analyst}
                     type="button"
-                    onClick={() => setSelectedAnalyst(isSelected ? 'all' : a.analyst)}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-cyan-500/15 border-cyan-500/50'
-                        : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'
-                    }`}
+                    onClick={() => setSelectedAnalyst(active ? 'all' : a.analyst)}
+                    style={{
+                      backgroundColor: active ? 'var(--bg-surface-hover)' : 'var(--bg-surface)',
+                      borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                    }}
+                    className="w-full p-3.5 rounded-lg border text-left space-y-2 transition-colors cursor-pointer"
                   >
-                    <div className="flex items-center justify-between mb-2">
-                      <Icon className="w-4 h-4 text-cyan-400" />
-                      <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${VERDICT_STYLE[a.status].bg} ${VERDICT_STYLE[a.status].text}`}>
-                        {a.status}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Icon className="w-3.5 h-3.5" />
+                        <span className="text-xs font-semibold">
+                          {a.display_name.replace(' Analyst', '')}
+                        </span>
+                      </div>
+                      <StatusBadge tone={statusTone}>{a.status}</StatusBadge>
+                    </div>
+                    <div className="flex items-baseline justify-between font-mono text-xs">
+                      <span>
+                        <strong>{a.score}</strong>/100 · Grade {a.grade}
                       </span>
-                    </div>
-                    <div className="text-xs font-bold text-slate-100">{a.display_name.replace(' Analyst', '')}</div>
-                    <div className="flex items-baseline gap-1.5 mt-1">
-                      <span className="text-lg font-mono font-extrabold text-slate-50">{a.score}</span>
-                      <span className="text-[11px] font-mono text-slate-400">Grade {a.grade}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-1">
-                      {a.findings_count} {a.findings_count === 1 ? 'finding' : 'findings'} · {a.elapsed_ms}ms
+                      <span style={{ color: 'var(--text-muted)' }}>
+                        {a.findings_count} findings
+                      </span>
                     </div>
                   </button>
                 );
               })}
             </div>
 
-            {/* Findings Stream */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  {selectedAnalyst === 'all' ? 'All Findings' : `${selectedAnalyst} Findings`} ({visibleFindings.length})
-                </h2>
-                {selectedAnalyst !== 'all' && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedAnalyst('all')}
-                    className="text-xs text-cyan-400 hover:underline cursor-pointer"
-                  >
-                    Show all 5 analysts
-                  </button>
-                )}
-              </div>
-
+            <div className="lg:col-span-8 space-y-2.5">
               {visibleFindings.length === 0 ? (
-                <div className="p-8 text-center rounded-xl bg-slate-900/50 border border-slate-800 text-xs text-slate-400">
-                  Zero findings in this view — looking clean!
+                <div
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                  className="p-8 rounded-lg border text-xs"
+                >
+                  Zero findings in this specialist view.
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {visibleFindings.slice(0, 40).map((f) => {
-                    const saved = savedFindingIds.has(f.id);
-                    return (
-                      <div
-                        key={`${f.analyst}-${f.id}`}
-                        className="p-3.5 rounded-xl bg-slate-900/75 border border-slate-800/90 flex items-start justify-between gap-3"
-                      >
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase font-bold border ${SEV_BADGE[f.severity]}`}>
-                              {f.severity}
-                            </span>
-                            <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
-                              {f.analyst}
-                            </span>
-                            <span className="text-xs font-bold text-slate-100">{f.title}</span>
-                          </div>
-                          <p className="text-xs text-slate-300">{f.description}</p>
-                          <div className="flex flex-wrap items-center gap-3 text-[11px]">
-                            {f.relative_path && (
-                              <span className="font-mono text-cyan-300">
-                                {f.relative_path}
-                                {f.line_number ? `:${f.line_number}` : ''}
-                              </span>
-                            )}
-                            {f.remediation && (
-                              <span className="text-slate-400">Fix: {f.remediation}</span>
-                            )}
-                          </div>
+                visibleFindings.slice(0, 40).map((f) => {
+                  const saved = savedFindingIds.has(f.id);
+                  const sevTone =
+                    f.severity === 'critical'
+                      ? 'block'
+                      : f.severity === 'high'
+                      ? 'warn'
+                      : f.severity === 'medium'
+                      ? 'info'
+                      : 'neutral';
+                  return (
+                    <div
+                      key={`${f.analyst}-${f.id}`}
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                      className="p-4 rounded-lg border flex items-start justify-between gap-4"
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <StatusBadge tone={sevTone}>{f.severity}</StatusBadge>
+                          <StatusBadge tone="neutral">{f.analyst}</StatusBadge>
+                          <span className="text-xs font-semibold">{f.title}</span>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleSaveFinding(f)}
-                          disabled={saved}
-                          title="Save finding to Repository Memory"
-                          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium border shrink-0 transition-colors cursor-pointer ${
-                            saved
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-cyan-500/40 hover:text-cyan-300'
-                          }`}
-                        >
-                          <BookmarkPlus className="w-3.5 h-3.5" />
-                          {saved ? 'Saved' : 'Remember'}
-                        </button>
+                        <p style={{ color: 'var(--text-secondary)' }} className="text-xs leading-relaxed">
+                          {f.description}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                          {f.relative_path && (
+                            <span
+                              style={{ color: 'var(--accent-primary)' }}
+                              className="font-mono"
+                            >
+                              {f.relative_path}
+                              {f.line_number ? `:${f.line_number}` : ''}
+                            </span>
+                          )}
+                          {f.remediation && (
+                            <span style={{ color: 'var(--text-muted)' }}>
+                              Fix: {f.remediation}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSaveFinding(f)}
+                        disabled={saved}
+                        style={{
+                          backgroundColor: saved ? 'var(--status-pass-bg)' : 'var(--bg-inset)',
+                          borderColor: saved ? 'var(--status-pass)' : 'var(--border-subtle)',
+                          color: saved ? 'var(--status-pass)' : 'var(--text-secondary)',
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border text-[11px] font-medium shrink-0 cursor-pointer"
+                      >
+                        <BookmarkPlus className="w-3.5 h-3.5" />
+                        {saved ? 'Saved' : 'Remember'}
+                      </button>
+                    </div>
+                  );
+                })
               )}
             </div>
-          </>
+          </div>
         )}
       </div>
     </UltimateModal>
