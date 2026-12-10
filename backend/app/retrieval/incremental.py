@@ -189,6 +189,29 @@ class ChangeDetector:
         ):
             return self.detect_fs(root, manifest)
 
+        # Resolve git subdirectory prefix so paths emitted relative to git root
+        # are mapped accurately back to `root`.
+        prefix_proc = subprocess.run(
+            ["git", "rev-parse", "--show-prefix"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        git_prefix = (prefix_proc.stdout.strip().replace("\\", "/") if prefix_proc.returncode == 0 else "")
+        if git_prefix and not git_prefix.endswith("/"):
+            git_prefix += "/"
+
+        def _strip_prefix(raw_git_path: str) -> Optional[str]:
+            norm = raw_git_path.replace("\\", "/")
+            if not git_prefix:
+                return norm
+            if norm.startswith(git_prefix):
+                return norm[len(git_prefix) :]
+            return None
+
         candidate_paths: set[str] = set()
 
         # 1. Committed changes between last_indexed_commit and HEAD.
@@ -206,6 +229,8 @@ class ChangeDetector:
                 cwd=str(root),
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             if diff_proc.returncode != 0:
@@ -215,8 +240,9 @@ class ChangeDetector:
             while idx + 1 < len(tokens):
                 # Format with --no-renames -z: <status>\0<path>\0
                 _status = tokens[idx]
-                path = tokens[idx + 1].replace("\\", "/")
-                candidate_paths.add(path)
+                rel = _strip_prefix(tokens[idx + 1])
+                if rel:
+                    candidate_paths.add(rel)
                 idx += 2
 
         # 2. Working-tree & untracked changes via git status --porcelain -uall -z.
@@ -225,6 +251,8 @@ class ChangeDetector:
             cwd=str(root),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if status_proc.returncode != 0:
@@ -238,11 +266,14 @@ class ChangeDetector:
                 i += 1
                 continue
             xy = entry[:2]
-            path = entry[3:].replace("\\", "/")
-            candidate_paths.add(path)
+            rel = _strip_prefix(entry[3:])
+            if rel:
+                candidate_paths.add(rel)
             if xy[0] in ("R", "C") or xy[1] in ("R", "C"):
                 if i + 1 < len(raw_entries) and raw_entries[i + 1]:
-                    candidate_paths.add(raw_entries[i + 1].replace("\\", "/"))
+                    rel2 = _strip_prefix(raw_entries[i + 1])
+                    if rel2:
+                        candidate_paths.add(rel2)
                     i += 1
             i += 1
 

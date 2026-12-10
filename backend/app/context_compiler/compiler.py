@@ -98,11 +98,12 @@ def _trim_to_token_budget(text: str, max_tokens: int) -> str:
         return ""
     if estimate_tokens(text) <= max_tokens:
         return text
-    max_chars = max(0, max_tokens * 4 - 24)
+    suffix = "\n... [truncated to fit budget]"
+    max_chars = max(0, max_tokens * 4 - len(suffix))
     if max_chars <= 0:
-        return ""
+        return text[: max_tokens * 4]
     trimmed = text[:max_chars].rstrip()
-    return trimmed + "\n... [truncated to fit budget]"
+    return trimmed + suffix
 
 
 class ContextCompiler:
@@ -112,11 +113,21 @@ class ContextCompiler:
         self,
         scanner: Any,
         memory_store: Optional[RepositoryMemoryStore] = None,
+        retrieval_service: Optional[RetrievalService] = None,
     ) -> None:
         self.scanner = scanner
-        base_dir = getattr(scanner.search_engine, "root_dir", scanner.root_dir)
-        self.memory_store = memory_store or RepositoryMemoryStore(base_dir)
-        self._retrieval = RetrievalService(scanner)
+        self.base_dir = getattr(
+            scanner,
+            "base_dir",
+            getattr(scanner.search_engine, "root_dir", scanner.root_dir),
+        )
+        self.memory_store = memory_store or RepositoryMemoryStore(self.base_dir)
+        self._owns_retrieval = retrieval_service is None
+        self._retrieval = retrieval_service or RetrievalService(scanner)
+
+    def close(self) -> None:
+        if self._owns_retrieval:
+            self._retrieval.close()
 
     def _compute_raw_repo_tokens(self) -> tuple[int, int]:
         file_asts = getattr(self.scanner, "file_asts", {}) or {}
@@ -126,7 +137,7 @@ class ContextCompiler:
         return max(1, math.ceil(total_chars / 4)) if total_chars else 0, len(file_asts)
 
     def _rel_path(self, path: str) -> str:
-        repo_root = getattr(self.scanner, "root_dir", ".")
+        repo_root = self.base_dir
         if os.path.isabs(path):
             try:
                 return os.path.relpath(path, repo_root).replace("\\", "/")
@@ -274,13 +285,14 @@ class ContextCompiler:
                 graph_store=graph_store,
                 fact_store=getattr(self.scanner, "fact_store", None),
                 file_asts=self.scanner.file_asts,
-                root_dir=self.scanner.root_dir,
+                root_dir=self.base_dir,
             )
             arch_report = detector.analyze()
-            style_name = getattr(arch_report, "primary_style", "Modular")
+            raw_style = getattr(arch_report, "primary_style", "Modular")
+            style_name = raw_style.value if hasattr(raw_style, "value") else str(raw_style)
             confidence = float(getattr(arch_report, "primary_confidence", 0.0) or 0.0)
             arch_lines.append(f"- **Detected Style**: {style_name} (confidence {confidence:.0%})")
-            arch_items.append({"primary_style": str(style_name), "confidence": confidence})
+            arch_items.append({"primary_style": style_name, "confidence": confidence})
         except Exception:
             arch_lines.append("- **Detected Style**: Polyglot Modular Codebase")
 
@@ -449,9 +461,10 @@ class ContextCompiler:
         risk_used = estimate_tokens(risk_lines[0])
         risk_items: list[dict[str, Any]] = []
 
-        # Cycles touching relevant files
+        # Cycles touching relevant files (filter before cap)
         if graph_store is not None:
-            for cycle in getattr(graph_store, "cycles", [])[:5]:
+            added_cycles = 0
+            for cycle in getattr(graph_store, "cycles", []) or []:
                 rel_cycle = [self._rel_path(p) for p in cycle]
                 if any(f in relevant_files_set for f in rel_cycle) or request.task_type in ("refactor", "migration"):
                     line = f"- **[CYCLE]** Circular dependency ring: `{' -> '.join(rel_cycle)}`"
@@ -460,10 +473,13 @@ class ContextCompiler:
                         risk_lines.append(line)
                         risk_used += lt
                         risk_items.append({"category": "cycle", "severity": "high", "files": rel_cycle, "summary": line})
+                        added_cycles += 1
+                        if added_cycles >= 5:
+                            break
 
         # SAST security issues touching relevant files (or all critical/high on security task)
         try:
-            sec_scanner = SecurityScanner(self.scanner.root_dir)
+            sec_scanner = SecurityScanner(self.base_dir)
             sec_report = sec_scanner.scan()
             for vuln in sec_report.vulnerabilities:
                 v_rel = vuln.relative_path.replace("\\", "/")

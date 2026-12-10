@@ -543,7 +543,7 @@ class CodeQueryExecutor:
                 elif flt.field == "lang":
                     raw_match = norm_lang == flt.value.lower()
                 elif flt.field == "path":
-                    raw_match = bool(rel_path) and _matches_pattern(rel_path, flt.value)
+                    raw_match = bool(rel_path) and _matches_pattern(rel_path, flt.value.replace("\\", "/"))
                 elif flt.field == "kind":
                     raw_match = sym_kind.lower() == flt.value.lower()
                 elif flt.field in ("calls", "called_by"):
@@ -581,7 +581,10 @@ class CodeQueryExecutor:
             pool_limit = max(len(live_docs), 100)
             if self.fusion_engine is not None:
                 f_resp = self.fusion_engine.search(
-                    parsed.free_text, limit=pool_limit, method="rrf"
+                    parsed.free_text,
+                    limit=pool_limit,
+                    method="rrf",
+                    candidate_k=pool_limit,
                 )
                 for item in f_resp.results:
                     text_scores[item.doc_id] = item.final_score
