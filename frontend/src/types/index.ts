@@ -1630,3 +1630,174 @@ export interface SemanticIndexBuildResponse {
   max_level: number;
   elapsed_ms: number;
 }
+
+// ==========================================
+// NOUS ULTIMATE (PHASES 8–11) — MEMORY, CONTEXT COMPILER, MCP & ANALYSTS
+// ==========================================
+
+export type MemoryType = 'architecture' | 'decision' | 'bug' | 'development';
+export type MemorySource = 'user' | 'agent' | 'auto_mined';
+
+export interface MemoryRecord {
+  id: string;
+  memory_type: MemoryType;
+  title: string;
+  content: string;
+  rationale?: string | null;
+  alternatives: string[];
+  tradeoffs: string[];
+  root_cause?: string | null;
+  fix_summary?: string | null;
+  linked_files: string[];
+  linked_symbols: string[];
+  tags: string[];
+  source: MemorySource;
+  confidence: number;
+  fingerprint?: string | null;
+  metadata?: Record<string, any>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MemoryListResponse {
+  stats: {
+    total: number;
+    by_type: Record<MemoryType, number>;
+    by_source: Record<MemorySource, number>;
+    store_path: string;
+  };
+  total: number;
+  memories: MemoryRecord[];
+}
+
+export interface MemoryQueryResult {
+  record: MemoryRecord;
+  score: number;
+  match_reason: string;
+}
+
+export interface MemorySearchResponse {
+  query: string;
+  total_matches: number;
+  results: MemoryQueryResult[];
+}
+
+export interface MemoryMineReport {
+  added_count: number;
+  skipped_existing: number;
+  total_memories: number;
+  sources_scanned: Record<string, number>;
+  added_ids: string[];
+}
+
+export type ContextTaskType = 'feature' | 'bugfix' | 'refactor' | 'migration' | 'debug' | 'security';
+
+export interface CompiledSection {
+  name: string;
+  title: string;
+  allocated_budget: number;
+  used_tokens: number;
+  item_count: number;
+  content_markdown: string;
+  items: Record<string, any>[];
+}
+
+export interface TokenBudgetReport {
+  raw_repo_tokens: number;
+  raw_repo_files: number;
+  compiled_tokens: number;
+  token_budget: number;
+  tokens_saved: number;
+  tokens_saved_pct: number;
+  compression_ratio: number;
+}
+
+export interface CompiledContextPackage {
+  task: string;
+  task_type: ContextTaskType;
+  fusion_method: string;
+  sections: CompiledSection[];
+  relevant_files: string[];
+  important_symbols: Record<string, any>[];
+  dependency_chain: Record<string, any>[];
+  memories: Record<string, any>[];
+  risks: Record<string, any>[];
+  recommended_tests: Record<string, any>[];
+  budget_report: TokenBudgetReport;
+  compiled_markdown: string;
+  elapsed_ms: number;
+}
+
+export type AnalystName = 'architecture' | 'security' | 'performance' | 'refactoring' | 'testing';
+export type ShipVerdict = 'PASS' | 'WARN' | 'BLOCK';
+
+export interface AnalystFinding {
+  id: string;
+  analyst: AnalystName;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  title: string;
+  description: string;
+  relative_path?: string | null;
+  line_number?: number | null;
+  symbol_name?: string | null;
+  remediation: string;
+  metadata?: Record<string, any>;
+}
+
+export interface AnalystVerdict {
+  analyst: AnalystName;
+  display_name: string;
+  score: number;
+  grade: string;
+  status: ShipVerdict;
+  findings_count: number;
+  critical_count: number;
+  high_count: number;
+  summary: string;
+  findings: AnalystFinding[];
+  elapsed_ms: number;
+}
+
+export interface AnalystsHubReport {
+  scope_mode: 'full_repo' | 'scoped';
+  scope_files: string[];
+  overall_score: number;
+  overall_grade: string;
+  ship_verdict: ShipVerdict;
+  total_findings: number;
+  critical_count: number;
+  high_count: number;
+  analysts: AnalystVerdict[];
+  top_blockers: AnalystFinding[];
+  memories_recorded: number;
+  elapsed_ms: number;
+}
+
+export interface MCPToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: Record<string, any>;
+}
+
+export interface MCPToolsListResponse {
+  protocol_version: string;
+  server_info: { name: string; version: string };
+  tools: MCPToolDefinition[];
+  resources: Array<{ uri: string; name: string; description: string; mimeType: string }>;
+}
+
+export interface MCPConfigResponse {
+  protocol_version: string;
+  server_info: { name: string; version: string };
+  active_repo: string;
+  http_rpc_url: string;
+  clients: Record<
+    string,
+    {
+      label: string;
+      file_hint: string;
+      config: Record<string, any>;
+      cli_command?: string;
+    }
+  >;
+}

@@ -36,6 +36,17 @@ import type {
   RetrievalIndexStatus,
   IncrementalUpdateReport,
   SemanticIndexBuildResponse,
+  MemoryType,
+  MemoryRecord,
+  MemoryListResponse,
+  MemorySearchResponse,
+  MemoryMineReport,
+  ContextTaskType,
+  CompiledContextPackage,
+  AnalystName,
+  AnalystsHubReport,
+  MCPToolsListResponse,
+  MCPConfigResponse,
 } from '../types';
 
 const API_BASE_URL = 'http://127.0.0.1:8000/api';
@@ -656,6 +667,110 @@ export const explainRippleImpact = async (
     change_type: changeType,
     use_llm: useLlm,
   });
+  return res.data;
+};
+
+// ==========================================
+// NOUS ULTIMATE (PHASES 8–11) — MEMORY, CONTEXT COMPILER, MCP & ANALYSTS
+// ==========================================
+
+export const fetchMemories = async (params?: {
+  memory_type?: MemoryType;
+  file?: string;
+  symbol?: string;
+}): Promise<MemoryListResponse> => {
+  const res = await api.get<MemoryListResponse>('/memory', { params });
+  return res.data;
+};
+
+export const createMemory = async (payload: {
+  memory_type: MemoryType;
+  title: string;
+  content: string;
+  rationale?: string;
+  alternatives?: string[];
+  tradeoffs?: string[];
+  root_cause?: string;
+  fix_summary?: string;
+  linked_files?: string[];
+  linked_symbols?: string[];
+  tags?: string[];
+}): Promise<MemoryRecord> => {
+  const res = await api.post<MemoryRecord>('/memory', payload);
+  return res.data;
+};
+
+export const deleteMemory = async (memoryId: string): Promise<{ deleted: boolean; id: string }> => {
+  const res = await api.delete<{ deleted: boolean; id: string }>(`/memory/${memoryId}`);
+  return res.data;
+};
+
+export const searchMemories = async (
+  query: string,
+  options?: { memory_type?: MemoryType; files?: string[]; symbols?: string[]; limit?: number }
+): Promise<MemorySearchResponse> => {
+  const res = await api.post<MemorySearchResponse>('/memory/search', {
+    query,
+    memory_type: options?.memory_type,
+    files: options?.files ?? [],
+    symbols: options?.symbols ?? [],
+    limit: options?.limit ?? 15,
+  });
+  return res.data;
+};
+
+export const mineRepositoryMemories = async (): Promise<MemoryMineReport> => {
+  const res = await api.post<MemoryMineReport>('/memory/mine');
+  return res.data;
+};
+
+export const compileContextPackage = async (payload: {
+  task: string;
+  task_type: ContextTaskType;
+  token_budget: number;
+  focus_files?: string[];
+  focus_symbols?: string[];
+  fusion_method?: FusionMethod;
+}): Promise<CompiledContextPackage> => {
+  const res = await api.post<CompiledContextPackage>('/context/compile', {
+    task: payload.task,
+    task_type: payload.task_type,
+    token_budget: payload.token_budget,
+    focus_files: payload.focus_files ?? [],
+    focus_symbols: payload.focus_symbols ?? [],
+    fusion_method: payload.fusion_method ?? 'rrf',
+  });
+  return res.data;
+};
+
+export const runAutonomousAnalysts = async (options?: {
+  analysts?: AnalystName[];
+  scope_files?: string[];
+  record_to_memory?: boolean;
+}): Promise<AnalystsHubReport> => {
+  const res = await api.post<AnalystsHubReport>('/analysts/run', {
+    analysts: options?.analysts,
+    scope_files: options?.scope_files ?? [],
+    record_to_memory: options?.record_to_memory ?? false,
+  });
+  return res.data;
+};
+
+export const fetchMCPTools = async (): Promise<MCPToolsListResponse> => {
+  const res = await api.get<MCPToolsListResponse>('/mcp/tools');
+  return res.data;
+};
+
+export const fetchMCPConfigs = async (): Promise<MCPConfigResponse> => {
+  const res = await api.get<MCPConfigResponse>('/mcp/config');
+  return res.data;
+};
+
+export const callMCPTool = async (
+  name: string,
+  args: Record<string, any> = {}
+): Promise<{ content: Array<{ type: string; text: string }>; structuredContent?: any; isError?: boolean }> => {
+  const res = await api.post('/mcp/call', { name, arguments: args });
   return res.data;
 };
 
