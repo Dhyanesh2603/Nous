@@ -9,54 +9,54 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  accent-color: #38bdf8;
+  accent-color: #3b82f6;
 
   --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* High-contrast midnight blue surfaces */
-  --bg-canvas:        #030712;
-  --bg-shell:         #071024;
-  --bg-surface:       #0c1833;
-  --bg-surface-hover: #14254c;
-  --bg-inset:         #050c1d;
-  --bg-dock:          rgba(7, 16, 36, 0.94);
+  /* Crisp obsidian-black to midnight-slate surface hierarchy */
+  --bg-canvas:        #05070e;
+  --bg-shell:         #080c16;
+  --bg-surface:       #0e1424;
+  --bg-surface-hover: #151e34;
+  --bg-inset:         #070b14;
+  --bg-dock:          rgba(10, 15, 28, 0.92);
 
-  /* Crisp luminous blue-white hairline borders */
-  --border-subtle:    rgba(147, 197, 253, 0.22);
-  --border-default:   rgba(147, 197, 253, 0.36);
-  --border-strong:    #38bdf8;
+  /* Crisp neutral-white hairlines + vivid cobalt focus border */
+  --border-subtle:    rgba(226, 232, 240, 0.10);
+  --border-default:   rgba(226, 232, 240, 0.19);
+  --border-strong:    #60a5fa;
 
-  /* High-contrast pure white & ice-blue typography (WCAG AAA/AA+) */
+  /* Pure crisp white + clean neutral cool-white typography (no blue-tinted wash) */
   --text-primary:     #ffffff;
-  --text-secondary:   #dbeafe;
-  --text-muted:       #93c5fd;
+  --text-secondary:   #cbd5e1;
+  --text-muted:       #8896ab;
   --text-inverse:     #ffffff;
 
-  /* Electric Blue & Pure White CTA System */
-  --accent-primary:       #38bdf8;
-  --accent-primary-hover: #7dd3fc;
-  --accent-primary-soft:  rgba(56, 189, 248, 0.18);
-  --cta-bg:               linear-gradient(135deg, #2563eb 0%, #0284c7 100%);
+  /* Vivid Electric Sapphire Blue reserved strictly for focus, active states & CTAs */
+  --accent-primary:       #60a5fa;
+  --accent-primary-hover: #93c5fd;
+  --accent-primary-soft:  rgba(59, 130, 246, 0.16);
+  --cta-bg:               linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
   --cta-text:             #ffffff;
   --accent-live:          #34d399;
-  --accent-live-soft:     rgba(52, 211, 153, 0.18);
+  --accent-live-soft:     rgba(52, 211, 153, 0.15);
 
-  /* High-Contrast Semantic Status */
+  /* Crisp Semantic Status */
   --status-pass:      #4ade80;
-  --status-pass-bg:   rgba(34, 197, 94, 0.18);
-  --status-warn:      #fde047;
-  --status-warn-bg:   rgba(234, 179, 8, 0.20);
-  --status-block:     #fda4af;
-  --status-block-bg:  rgba(225, 29, 72, 0.26);
-  --status-info:      #bae6fd;
-  --status-info-bg:   rgba(14, 165, 233, 0.22);
+  --status-pass-bg:   rgba(34, 197, 94, 0.15);
+  --status-warn:      #fbbf24;
+  --status-warn-bg:   rgba(245, 158, 11, 0.16);
+  --status-block:     #fb7185;
+  --status-block-bg:  rgba(244, 63, 94, 0.18);
+  --status-info:      #93c5fd;
+  --status-info-bg:   rgba(59, 130, 246, 0.16);
 
-  --dot-grid-color:   rgba(147, 197, 253, 0.14);
-  --horizon-glow:     rgba(37, 99, 235, 0.14);
-  --scrollbar-thumb:  #2563eb;
-  --scrollbar-track:  #050c1d;
-  --backdrop-color:   rgba(2, 6, 23, 0.82);
+  --dot-grid-color:   rgba(226, 232, 240, 0.08);
+  --horizon-glow:     rgba(37, 99, 235, 0.11);
+  --scrollbar-thumb:  #29354d;
+  --scrollbar-track:  #070b14;
+  --backdrop-color:   rgba(3, 5, 11, 0.80);
 }
 
 [data-theme="light"] {
