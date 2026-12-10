@@ -11,6 +11,7 @@ import json
 import math
 import os
 from pathlib import Path
+import tempfile
 import threading
 from typing import Any, Iterable, Optional
 
@@ -88,12 +89,19 @@ class RepositoryMemoryStore:
                 )
             ],
         }
-        tmp_path = self.store_path.with_suffix(".json.tmp")
-        with open(tmp_path, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh, indent=2, ensure_ascii=False)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_path, self.store_path)
+        fd, tmp_name = tempfile.mkstemp(prefix="memories_", suffix=".tmp", dir=str(self.memory_dir))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=2, ensure_ascii=False)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_name, self.store_path)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
 
     # ---------------------------------------------------------------------- CRUD
 
@@ -147,19 +155,26 @@ class RepositoryMemoryStore:
             existing = self._records.get(memory_id)
             if existing is None:
                 return None
-            updates = patch.model_dump(exclude_unset=True)
-            if "linked_files" in updates and updates["linked_files"] is not None:
+            nullable_fields = {"rationale", "root_cause", "fix_summary"}
+            raw_updates = patch.model_dump(exclude_unset=True)
+            updates: dict[str, Any] = {}
+            for key, val in raw_updates.items():
+                if val is None and key not in nullable_fields:
+                    continue
+                updates[key] = val
+            if "linked_files" in updates:
                 updates["linked_files"] = [
                     f.replace("\\", "/") for f in updates["linked_files"] if f.strip()
                 ]
-            if "linked_symbols" in updates and updates["linked_symbols"] is not None:
+            if "linked_symbols" in updates:
                 updates["linked_symbols"] = [
                     s.strip() for s in updates["linked_symbols"] if s.strip()
                 ]
-            if "tags" in updates and updates["tags"] is not None:
+            if "tags" in updates:
                 updates["tags"] = [t.strip().lower() for t in updates["tags"] if t.strip()]
             updates["updated_at"] = utc_now_iso()
-            updated = existing.model_copy(update=updates)
+            merged = {**existing.model_dump(), **updates}
+            updated = MemoryRecord.model_validate(merged)
             self._records[memory_id] = updated
             self._save_locked()
             return updated.model_copy(deep=True)

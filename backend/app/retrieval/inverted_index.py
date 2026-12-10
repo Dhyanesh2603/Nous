@@ -32,7 +32,18 @@ from app.search.chunker import CodeChunk
 
 def _normalize_path_key(path: str) -> str:
     """Normalize a file path for cross-platform matching during incremental updates."""
-    return os.path.normpath(path).replace("\\", "/")
+    return os.path.normcase(os.path.normpath(path)).replace("\\", "/")
+
+
+def _close_all_index_readers(index_dir: Path) -> None:
+    """Release both InvertedIndexReader and SemanticIndex mmap handles on ``index_dir``."""
+    InvertedIndexReader.close_all_for_dir(index_dir)
+    try:
+        from app.retrieval.semantic_index import SemanticIndex
+
+        SemanticIndex.close_all_for_dir(index_dir)
+    except Exception:
+        pass
 
 
 class InvertedIndexWriter:
@@ -88,7 +99,7 @@ class InvertedIndexWriter:
         self.index_dir.mkdir(parents=True, exist_ok=True)
         # Release any active mmap readers on this directory before overwriting
         # binary files (required on Windows to prevent OSError Errno 22).
-        InvertedIndexReader.close_all_for_dir(self.index_dir)
+        _close_all_index_readers(self.index_dir)
 
         postings_by_term: dict[str, list[Posting]] = {}
         file_to_doc_ids: dict[str, list[int]] = {}
@@ -273,7 +284,7 @@ class InvertedIndexWriter:
 
         # Write phase: release any active mmap readers on this directory first,
         # then append new docs, append merged postings, and rewrite terms.dict.
-        InvertedIndexReader.close_all_for_dir(self.index_dir)
+        _close_all_index_readers(self.index_dir)
 
         if new_docs:
             with DocStoreWriter(self.index_dir, append=True) as doc_writer:
@@ -378,7 +389,7 @@ class InvertedIndexWriter:
                 )
 
         # Ensure all readers are closed before build() overwrites binary files.
-        InvertedIndexReader.close_all_for_dir(self.index_dir)
+        _close_all_index_readers(self.index_dir)
         return self.build(
             live_chunks,
             file_fingerprints=manifest.file_fingerprints,

@@ -50,7 +50,10 @@ def ingest_repository(req: IngestRequest):
     if not os.path.exists(req.path):
         raise HTTPException(status_code=400, detail=f"Local path does not exist: {req.path}")
     
-    stats = app_state.load_repository(req.path)
+    try:
+        stats = app_state.load_repository(req.path)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return {
         "status": "success",
         "mode": "single_file" if os.path.isfile(req.path) else "local_dir",
@@ -64,7 +67,21 @@ async def upload_and_ingest_zip(file: UploadFile = File(...)):
     if not file.filename or not file.filename.lower().endswith(".zip"):
         raise HTTPException(status_code=400, detail="Uploaded file must be a valid .zip archive.")
 
-    cache_dir = Path(__file__).resolve().parent.parent.parent / ".cloned_repos" / f"zip_{Path(file.filename).stem}"
+    safe_stem = Path(file.filename).stem.replace("..", "_").strip(". /\\") or "archive"
+    cache_root = (Path(__file__).resolve().parent.parent.parent / ".cloned_repos").resolve()
+    cache_dir = (cache_root / f"zip_{safe_stem}").resolve()
+    if not cache_dir.is_relative_to(cache_root):
+        raise HTTPException(status_code=400, detail="Invalid archive filename.")
+
+    # Release any active scanner pointing inside cache_dir before clearing stale extraction
+    if app_state.current_repo_path:
+        try:
+            if Path(app_state.current_repo_path).resolve().is_relative_to(cache_dir):
+                app_state.reset()
+        except OSError:
+            pass
+    if cache_dir.exists():
+        shutil.rmtree(cache_dir, ignore_errors=True)
     cache_dir.mkdir(parents=True, exist_ok=True)
     
     temp_zip = cache_dir / "temp_archive.zip"
@@ -72,11 +89,14 @@ async def upload_and_ingest_zip(file: UploadFile = File(...)):
         with open(temp_zip, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
 
-        # Extract safely
+        # Extract safely with strict resolved containment check (handles Unix & Windows paths)
         with zipfile.ZipFile(temp_zip, "r") as zip_ref:
-            # Check for path traversal vulnerabilities
             for member in zip_ref.namelist():
-                if member.startswith("/") or ".." in member:
+                norm_member = member.replace("\\", "/")
+                if norm_member.startswith("/") or ".." in norm_member.split("/"):
+                    continue
+                dest = (cache_dir / norm_member).resolve()
+                if not dest.is_relative_to(cache_dir):
                     continue
                 zip_ref.extract(member, cache_dir)
                 
@@ -89,7 +109,10 @@ async def upload_and_ingest_zip(file: UploadFile = File(...)):
     extracted_items = [p for p in cache_dir.iterdir() if p.is_dir() and not p.name.startswith(".")]
     target_scan_dir = extracted_items[0] if len(extracted_items) == 1 else cache_dir
 
-    stats = app_state.load_repository(str(target_scan_dir.resolve()))
+    try:
+        stats = app_state.load_repository(str(target_scan_dir.resolve()))
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return {
         "status": "success",
         "mode": "zip_archive",
@@ -104,22 +127,33 @@ async def upload_and_ingest_file(file: UploadFile = File(...)):
     if not file.filename:
         raise HTTPException(status_code=400, detail="No filename provided.")
 
-    upload_dir = Path(__file__).resolve().parent.parent.parent / ".file_uploads"
+    upload_dir = (Path(__file__).resolve().parent.parent.parent / ".file_uploads").resolve()
     upload_dir.mkdir(parents=True, exist_ok=True)
-    
-    target_file = upload_dir / file.filename
+
+    # Reject path traversal by stripping directory components and checking containment
+    raw_name = file.filename.replace("\\", "/")
+    safe_name = Path(raw_name).name
+    if not safe_name or safe_name in (".", "..") or raw_name != safe_name:
+        raise HTTPException(status_code=400, detail="Invalid filename.")
+
+    target_file = (upload_dir / safe_name).resolve()
+    if not target_file.is_relative_to(upload_dir):
+        raise HTTPException(status_code=400, detail="Invalid filename path.")
     try:
         with open(target_file, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to save uploaded file: {str(e)}")
 
-    stats = app_state.load_repository(str(target_file.resolve()))
+    try:
+        stats = app_state.load_repository(str(target_file))
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return {
         "status": "success",
         "mode": "single_file",
-        "filename": file.filename,
-        "local_path": str(target_file.resolve()),
+        "filename": safe_name,
+        "local_path": str(target_file),
         "stats": stats,
     }
 
@@ -206,7 +240,7 @@ def toggle_watch_mode(req: Optional[WatchToggleRequest] = None):
 
     if req is not None and req.watch is not None:
         if req.watch:
-            if not repo_watcher.is_watching:
+            if not repo_watcher.is_watching or repo_watcher.watched_path != app_state.current_repo_path:
                 repo_watcher.start_watching(app_state.current_repo_path)
             return {"is_watching": True, "watched_path": app_state.current_repo_path}
         else:

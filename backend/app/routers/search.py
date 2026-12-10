@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -11,21 +11,12 @@ from app.state import app_state
 
 router = APIRouter(prefix="/api/search", tags=["Search"])
 
-_cached_scanner_id: Optional[int] = None
-_cached_service: Optional[RetrievalService] = None
-
 
 def _get_retrieval_service() -> RetrievalService:
-    global _cached_scanner_id, _cached_service
-    if not app_state.scanner:
+    svc = app_state.get_retrieval_service()
+    if svc is None:
         raise HTTPException(status_code=400, detail="No repository loaded.")
-    scanner_id = id(app_state.scanner)
-    if _cached_service is None or _cached_scanner_id != scanner_id:
-        if _cached_service is not None:
-            _cached_service.close()
-        _cached_service = RetrievalService(app_state.scanner)
-        _cached_scanner_id = scanner_id
-    return _cached_service
+    return svc
 
 
 class HybridSearchRequest(BaseModel):
@@ -58,12 +49,14 @@ class AgentAskRequest(BaseModel):
 
 
 class IndexUpdateRequest(BaseModel):
-    mode: str = Field("auto", description="Change detection mode: 'auto', 'fs', or 'git'")
+    mode: Literal["auto", "fs", "git"] = Field("auto", description="Change detection mode: 'auto', 'fs', or 'git'")
     auto_compact: bool = Field(True)
 
 
 class IndexEmbedRequest(BaseModel):
-    provider: str = Field("auto", description="Embedding provider: 'auto', 'fastembed', 'hashing', or 'api'")
+    provider: Literal["auto", "fastembed", "hashing", "api"] = Field(
+        "auto", description="Embedding provider: 'auto', 'fastembed', 'hashing', or 'api'"
+    )
 
 
 @router.get("", response_model=SearchResponse)

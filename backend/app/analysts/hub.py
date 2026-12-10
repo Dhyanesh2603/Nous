@@ -136,13 +136,17 @@ class AutonomousAnalystsHub:
         memory_store: Optional[RepositoryMemoryStore] = None,
     ) -> None:
         self.scanner = scanner
-        base_dir = getattr(scanner.search_engine, "root_dir", scanner.root_dir)
-        self.memory_store = memory_store or RepositoryMemoryStore(base_dir)
+        self.base_dir = getattr(
+            scanner,
+            "base_dir",
+            getattr(scanner.search_engine, "root_dir", scanner.root_dir),
+        )
+        self.memory_store = memory_store or RepositoryMemoryStore(self.base_dir)
 
     def _run_architecture(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
-        root_dir = self.scanner.root_dir
+        root_dir = self.base_dir
         graph_store = self.scanner.graph_store
 
         # 1. Circular dependency cycles
@@ -176,7 +180,7 @@ class AutonomousAnalystsHub:
                         analyst="architecture",
                         severity=_norm_sev(getattr(viol, "severity", "high")),
                         title=getattr(viol, "rule_name", "Architecture Boundary Violation"),
-                        description=getattr(viol, "message", str(viol)),
+                        description=getattr(viol, "explanation", getattr(viol, "message", str(viol))),
                         relative_path=src_rel,
                         remediation="Route cross-layer calls through an approved service/interface boundary.",
                     )
@@ -192,7 +196,9 @@ class AutonomousAnalystsHub:
                 file_asts=self.scanner.file_asts,
                 root_dir=root_dir,
             ).analyze()
-            style_summary = f" Detected style: {getattr(style_rep, 'primary_style', 'Modular')}."
+            raw_style = getattr(style_rep, "primary_style", "Modular")
+            style_val = raw_style.value if hasattr(raw_style, "value") else str(raw_style)
+            style_summary = f" Detected style: {style_val}."
         except Exception:
             pass
 
@@ -219,13 +225,18 @@ class AutonomousAnalystsHub:
     def _run_security(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
-        root_dir = self.scanner.root_dir
+        root_dir = self.base_dir
+        effective_scope = set(scope_set)
+        if getattr(self.scanner, "is_single_file", False) and not effective_scope:
+            sf_rel = _norm_path(self.scanner.root_dir, root_dir)
+            if sf_rel:
+                effective_scope = {sf_rel.lower()}
 
         try:
             sec_report = SecurityScanner(root_dir).scan()
             for vuln in sec_report.vulnerabilities:
                 rel = _norm_path(vuln.relative_path, root_dir)
-                if not _in_scope(rel, scope_set):
+                if not _in_scope(rel, effective_scope):
                     continue
                 findings.append(
                     AnalystFinding(
@@ -249,18 +260,24 @@ class AutonomousAnalystsHub:
                 getattr(self.scanner, "fact_store", None),
             ).analyze()
             for idx, chain in enumerate(getattr(df_report, "chains", []) or []):
-                if not getattr(chain, "has_security_risk", False) and getattr(chain, "risk_level", "low").lower() not in ("high", "critical"):
+                if not getattr(chain, "is_tainted_sink", False):
                     continue
                 rel = _norm_path(getattr(chain, "entry_file", None), root_dir)
-                if scope_set and not _in_scope(rel, scope_set):
+                if effective_scope and not _in_scope(rel, effective_scope):
                     continue
+                entry_pt = getattr(chain, "entry_point", "input")
+                sink = getattr(chain, "terminal_sink", "sink")
+                cat = getattr(chain, "flow_category", "Taint Flow")
                 findings.append(
                     AnalystFinding(
                         id=f"sec_taint_{idx}",
                         analyst="security",
-                        severity=_norm_sev(getattr(chain, "risk_level", "high")),
-                        title=f"Sensitive Data Flow: {getattr(chain, 'name', 'Source-to-Sink')}",
-                        description=getattr(chain, "summary", "Untrusted input flows into sensitive sink."),
+                        severity="high",
+                        title=f"Tainted Data Flow ({cat}): {entry_pt} -> {sink}",
+                        description=(
+                            f"Untrusted input at `{entry_pt}` flows across {getattr(chain, 'total_steps', 0)} "
+                            f"step(s) into sensitive sink `{sink}`."
+                        ),
                         relative_path=rel,
                         remediation="Validate and sanitize untrusted inputs before passing to sensitive sinks.",
                     )
@@ -291,13 +308,18 @@ class AutonomousAnalystsHub:
     def _run_performance(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
-        root_dir = self.scanner.root_dir
+        root_dir = self.base_dir
+        effective_scope = set(scope_set)
+        if getattr(self.scanner, "is_single_file", False) and not effective_scope:
+            sf_rel = _norm_path(self.scanner.root_dir, root_dir)
+            if sf_rel:
+                effective_scope = {sf_rel.lower()}
 
         try:
             perf_report = PerformanceAnalyzer(root_dir, self.scanner.file_asts).analyze()
             for issue in perf_report.issues:
                 rel = _norm_path(issue.relative_path, root_dir)
-                if not _in_scope(rel, scope_set):
+                if not _in_scope(rel, effective_scope):
                     continue
                 findings.append(
                     AnalystFinding(
@@ -338,11 +360,12 @@ class AutonomousAnalystsHub:
     def _run_refactoring(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
-        root_dir = self.scanner.root_dir
+        root_dir = self.base_dir
 
         try:
             ref_report = RefactoringAdvisor(self.scanner).analyze()
-            for rec in ref_report.recommendations[:15]:
+            added_ref = 0
+            for rec in ref_report.recommendations:
                 rel = _norm_path(rec.relative_path, root_dir)
                 if not _in_scope(rel, scope_set):
                     continue
@@ -360,27 +383,38 @@ class AutonomousAnalystsHub:
                         metadata={"effort_hours": rec.estimated_effort_hours},
                     )
                 )
+                added_ref += 1
+                if added_ref >= 15:
+                    break
         except Exception:
             pass
 
         try:
-            clones = CodeCloneDetector(self.scanner.graph_store).detect_clones()
-            for idx, group in enumerate(clones[:8]):
+            clone_report = CodeCloneDetector(self.scanner.graph_store).detect_clones()
+            clone_groups = getattr(clone_report, "clone_groups", None)
+            if clone_groups is None and isinstance(clone_report, list):
+                clone_groups = clone_report
+            added_clones = 0
+            for idx, group in enumerate(clone_groups or []):
                 instances = getattr(group, "instances", []) or []
                 first_rel = _norm_path(instances[0].file_path, root_dir) if instances else None
                 if scope_set and not any(_in_scope(_norm_path(i.file_path, root_dir), scope_set) for i in instances):
                     continue
+                dup_lines = getattr(group, "duplicated_lines", getattr(group, "line_count", 0))
                 findings.append(
                     AnalystFinding(
                         id=f"ref_clone_{idx}",
                         analyst="refactoring",
                         severity="medium",
                         title=f"Structural Code Clone ({len(instances)} occurrences)",
-                        description=f"Duplicated AST block (~{getattr(group, 'line_count', 0)} lines) across {len(instances)} locations.",
+                        description=f"Duplicated AST block (~{dup_lines} lines) across {len(instances)} locations.",
                         relative_path=first_rel,
                         remediation="Extract duplicated logic into a shared helper function or module.",
                     )
                 )
+                added_clones += 1
+                if added_clones >= 8:
+                    break
         except Exception:
             pass
 
@@ -389,24 +423,37 @@ class AutonomousAnalystsHub:
                 self.scanner.graph_store,
                 getattr(self.scanner, "fact_store", None),
             ).analyze()
-            for idx, item in enumerate((getattr(dead_report, "dead_symbols", []) or [])[:10]):
+            dead_items = getattr(dead_report, "items", None) or getattr(dead_report, "dead_symbols", []) or []
+            added_dead = 0
+            for idx, item in enumerate(dead_items):
                 rel = _norm_path(getattr(item, "relative_path", getattr(item, "file_path", None)), root_dir)
                 if not _in_scope(rel, scope_set):
                     continue
-                sym_name = getattr(item, "symbol_name", getattr(item, "name", "symbol"))
+                sym_name = getattr(item, "name", getattr(item, "symbol_name", "symbol"))
                 findings.append(
                     AnalystFinding(
                         id=f"ref_dead_{idx}",
                         analyst="refactoring",
                         severity="low",
                         title=f"Dead / Unreferenced Symbol: {sym_name}",
-                        description=f"`{sym_name}` has zero incoming references in the symbol call graph.",
+                        description=getattr(
+                            item,
+                            "reason",
+                            f"`{sym_name}` has zero incoming references in the symbol call graph.",
+                        ),
                         relative_path=rel,
                         line_number=getattr(item, "line_number", getattr(item, "start_line", None)),
                         symbol_name=sym_name,
-                        remediation="Remove unused symbol or expose it explicitly if it is a public entrypoint.",
+                        remediation=getattr(
+                            item,
+                            "suggested_remediation",
+                            "Remove unused symbol or expose it explicitly if it is a public entrypoint.",
+                        ),
                     )
                 )
+                added_dead += 1
+                if added_dead >= 10:
+                    break
         except Exception:
             pass
 
@@ -433,11 +480,12 @@ class AutonomousAnalystsHub:
     def _run_testing(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
-        root_dir = self.scanner.root_dir
+        root_dir = self.base_dir
 
         try:
             test_report = TestAdvisor(self.scanner).analyze()
-            for cand in test_report.untested_candidates[:12]:
+            added_tests = 0
+            for cand in test_report.untested_candidates:
                 rel = _norm_path(cand.relative_path, root_dir)
                 if not _in_scope(rel, scope_set):
                     continue
@@ -466,6 +514,9 @@ class AutonomousAnalystsHub:
                         },
                     )
                 )
+                added_tests += 1
+                if added_tests >= 12:
+                    break
         except Exception:
             pass
 

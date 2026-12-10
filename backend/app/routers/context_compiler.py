@@ -34,5 +34,9 @@ def list_task_types():
 def compile_context(request: ContextCompileRequest):
     if not app_state.scanner:
         raise HTTPException(status_code=400, detail="No repository loaded.")
-    compiler = ContextCompiler(app_state.scanner)
+    compiler = ContextCompiler(
+        app_state.scanner,
+        memory_store=app_state.get_memory_store(),
+        retrieval_service=app_state.get_retrieval_service(),
+    )
     return compiler.compile(request)

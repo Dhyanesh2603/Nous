@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 from typing import Any, Optional
 
 from app.analysts import AnalystsRunRequest, AutonomousAnalystsHub
@@ -30,25 +31,78 @@ def _rel(path: str, repo_root: str) -> str:
     return path.replace("\\", "/")
 
 
+def _as_str_list(val: Any, field_name: str = "argument") -> list[str]:
+    if val is None:
+        return []
+    if isinstance(val, str):
+        return [val] if val.strip() else []
+    if isinstance(val, (list, tuple)):
+        return [str(x) for x in val if str(x).strip()]
+    raise ValueError(f"'{field_name}' must be a list of strings")
+
+
+def _as_int(val: Any, default: int) -> int:
+    if val is None:
+        return default
+    return int(val)
+
+
 class NousMCPToolbox:
     """Binds a ``RepoScanner`` to an ``MCPServer`` exposing all Nous Ultimate tools."""
 
-    def __init__(self, scanner: Any) -> None:
+    def __init__(
+        self,
+        scanner: Any,
+        retrieval_service: Optional[RetrievalService] = None,
+        memory_store: Optional[RepositoryMemoryStore] = None,
+    ) -> None:
         self.scanner = scanner
-        base_dir = getattr(scanner.search_engine, "root_dir", scanner.root_dir)
-        self.retrieval = RetrievalService(scanner)
-        self.memory = RepositoryMemoryStore(base_dir)
-        self.compiler = ContextCompiler(scanner, memory_store=self.memory)
+        self._owns_retrieval = retrieval_service is None
+        self.base_dir = getattr(
+            scanner,
+            "base_dir",
+            getattr(scanner.search_engine, "root_dir", scanner.root_dir),
+        )
+        self.retrieval = retrieval_service or RetrievalService(scanner)
+        self.memory = memory_store or RepositoryMemoryStore(self.base_dir)
+        self.compiler = ContextCompiler(
+            scanner,
+            memory_store=self.memory,
+            retrieval_service=self.retrieval,
+        )
         self.analysts = AutonomousAnalystsHub(scanner, memory_store=self.memory)
+
+    def close(self) -> None:
+        if self._owns_retrieval:
+            self.retrieval.close()
+
+    def _resolve_target(self, target: str) -> tuple[Optional[str], Optional[str], Optional[str]]:
+        """Resolve a user/agent target into (target_type, graph_node_id, rel_file)."""
+        target_norm = target.strip().replace("\\", "/")
+        target_low = target_norm.lower()
+        # 1. Match symbol by exact ID or name
+        for sym in getattr(self.scanner.search_engine, "symbols", []):
+            if sym.id.lower() == target_low or sym.name.lower() == target_low:
+                return "symbol", sym.id, _rel(sym.file_path, self.base_dir)
+        # 2. Match file by exact or suffix relative path
+        for abs_path in (self.scanner.file_asts or {}).keys():
+            rel_file = _rel(abs_path, self.base_dir)
+            if (
+                rel_file.lower() == target_low
+                or rel_file.lower().endswith("/" + target_low)
+                or os.path.normcase(abs_path) == os.path.normcase(target)
+            ):
+                return "file", abs_path, rel_file
+        return None, None, None
 
     # ------------------------------------------------------------- tool impls
 
     def tool_search(self, args: dict[str, Any]) -> dict[str, Any]:
-        query = str(args.get("query", "")).strip()
+        query = str(args.get("query") or "").strip()
         if not query:
             raise ValueError("'query' is required")
-        method = str(args.get("method", "rrf"))
-        limit = int(args.get("limit", 10))
+        method = str(args.get("method") or "rrf")
+        limit = _as_int(args.get("limit"), 10)
         context_file = args.get("context_file")
         context_symbol = args.get("context_symbol")
         return self.retrieval.smart_query(
@@ -60,11 +114,11 @@ class NousMCPToolbox:
         )
 
     def tool_explain(self, args: dict[str, Any]) -> dict[str, Any]:
-        target = str(args.get("target", "")).strip()
+        target = str(args.get("target") or "").strip()
         if not target:
             raise ValueError("'target' (symbol name, file path, or module) is required")
         include_code = bool(args.get("include_code", True))
-        root_dir = self.scanner.root_dir
+        root_dir = self.base_dir
         target_low = target.lower().replace("\\", "/")
 
         # 1. Try matching AST symbol first
@@ -192,13 +246,13 @@ class NousMCPToolbox:
         }
 
     def tool_context(self, args: dict[str, Any]) -> dict[str, Any]:
-        task = str(args.get("task", "")).strip()
+        task = str(args.get("task") or "").strip()
         if not task:
             raise ValueError("'task' is required")
-        task_type = str(args.get("task_type", "feature"))
-        token_budget = int(args.get("token_budget", 8000))
-        focus_files = list(args.get("focus_files") or [])
-        focus_symbols = list(args.get("focus_symbols") or [])
+        task_type = str(args.get("task_type") or "feature")
+        token_budget = _as_int(args.get("token_budget"), 8000)
+        focus_files = _as_str_list(args.get("focus_files"), "focus_files")
+        focus_symbols = _as_str_list(args.get("focus_symbols"), "focus_symbols")
         pkg = self.compiler.compile(
             ContextCompileRequest(
                 task=task,
@@ -211,10 +265,10 @@ class NousMCPToolbox:
         return pkg.model_dump()
 
     def tool_impact(self, args: dict[str, Any]) -> dict[str, Any]:
-        target = str(args.get("target", "")).strip()
+        target = str(args.get("target") or "").strip()
         if not target:
             raise ValueError("'target' (symbol or file path) is required")
-        change_type = str(args.get("change_type", "breaking"))
+        change_type = str(args.get("change_type") or "breaking")
 
         # Run retrieval-grounded ripple explanation (Phase 6)
         grounded = self.retrieval.explain_ripple(
@@ -223,14 +277,16 @@ class NousMCPToolbox:
             use_llm=False,
         )
 
-        # Also attempt RippleSimulatorEngine when target resolves to a file/symbol
+        # Resolve target against live symbol/file graph before running RippleSimulatorEngine
         simulation: Optional[dict[str, Any]] = None
         try:
             sim_engine = RippleSimulatorEngine(scanner=self.scanner)
-            target_type = "file" if ("/" in target or "." in target) else "symbol"
+            resolved_type, resolved_node_id, _ = self._resolve_target(target)
+            sim_target_type = resolved_type or ("file" if ("/" in target or "\\" in target) else "symbol")
+            sim_target_id = resolved_node_id or target
             sim_report = sim_engine.simulate(
-                target_id=target,
-                target_type=target_type,
+                target_id=sim_target_id,
+                target_type=sim_target_type,
                 change_type=change_type,
             )
             simulation = sim_report.model_dump()
@@ -245,13 +301,18 @@ class NousMCPToolbox:
         }
 
     def tool_history(self, args: dict[str, Any]) -> dict[str, Any]:
-        query = str(args.get("query", "") or "")
+        query = str(args.get("query") or "")
         target = args.get("target")
         category = args.get("category")
-        limit = int(args.get("limit", 10))
+        limit = _as_int(args.get("limit"), 10)
 
-        files_hint = [str(target)] if target and ("/" in str(target) or "." in str(target)) else []
-        syms_hint = [str(target)] if target and not files_hint else []
+        resolved_type, _, resolved_rel = self._resolve_target(str(target)) if target else (None, None, None)
+        files_hint = [resolved_rel] if resolved_rel else (
+            [str(target)] if target and ("/" in str(target) or "\\" in str(target) or "." in str(target)) else []
+        )
+        syms_hint = [str(target)] if target and resolved_type == "symbol" else (
+            [str(target)] if target and not files_hint else []
+        )
         mem_hits = self.memory.search(
             query=query or (str(target) if target else ""),
             memory_type=category,  # type: ignore[arg-type]
@@ -262,9 +323,16 @@ class NousMCPToolbox:
 
         archaeology_data: Optional[dict[str, Any]] = None
         if target:
+            base_root = Path(self.base_dir).resolve()
+            arch_file = resolved_rel or str(target)
+            arch_sym = str(target) if resolved_type == "symbol" else None
+            # Security: block path traversal outside repo root before invoking ArchaeologyEngine
+            candidate_path = (base_root / arch_file).resolve()
+            if not candidate_path.is_relative_to(base_root):
+                raise ValueError("Target path escapes repository root.")
             try:
                 arch_engine = ArchaeologyEngine(scanner=self.scanner)
-                arch_res = arch_engine.investigate(str(target))
+                arch_res = arch_engine.investigate(arch_file, symbol_name=arch_sym)
                 archaeology_data = arch_res.model_dump()
             except Exception:
                 archaeology_data = None
@@ -285,35 +353,35 @@ class NousMCPToolbox:
         }
 
     def tool_remember(self, args: dict[str, Any]) -> dict[str, Any]:
-        title = str(args.get("title", "")).strip()
-        content = str(args.get("content", "")).strip()
+        title = str(args.get("title") or "").strip()
+        content = str(args.get("content") or "").strip()
         if not title or not content:
             raise ValueError("'title' and 'content' are required")
         rec = self.memory.add(
             MemoryCreateRequest(
-                memory_type=str(args.get("memory_type", "decision")),  # type: ignore[arg-type]
+                memory_type=str(args.get("memory_type") or "decision"),  # type: ignore[arg-type]
                 title=title,
                 content=content,
                 rationale=args.get("rationale"),
-                alternatives=list(args.get("alternatives") or []),
-                tradeoffs=list(args.get("tradeoffs") or []),
+                alternatives=_as_str_list(args.get("alternatives"), "alternatives"),
+                tradeoffs=_as_str_list(args.get("tradeoffs"), "tradeoffs"),
                 root_cause=args.get("root_cause"),
                 fix_summary=args.get("fix_summary"),
-                linked_files=list(args.get("linked_files") or []),
-                linked_symbols=list(args.get("linked_symbols") or []),
-                tags=list(args.get("tags") or []),
+                linked_files=_as_str_list(args.get("linked_files"), "linked_files"),
+                linked_symbols=_as_str_list(args.get("linked_symbols"), "linked_symbols"),
+                tags=_as_str_list(args.get("tags"), "tags"),
                 source="agent",
             )
         )
         return {"saved": True, "memory": rec.model_dump()}
 
     def tool_review(self, args: dict[str, Any]) -> dict[str, Any]:
-        analysts = args.get("analysts")
-        scope_files = list(args.get("scope_files") or [])
+        analysts = _as_str_list(args.get("analysts"), "analysts") or None
+        scope_files = _as_str_list(args.get("scope_files"), "scope_files")
         record_to_memory = bool(args.get("record_to_memory", False))
         report = self.analysts.run(
             AnalystsRunRequest(
-                analysts=analysts,
+                analysts=analysts,  # type: ignore[arg-type]
                 scope_files=scope_files,
                 record_to_memory=record_to_memory,
             )
@@ -323,7 +391,7 @@ class NousMCPToolbox:
     # ----------------------------------------------------------- resource impls
 
     def resource_architecture_overview(self) -> str:
-        root_dir = self.scanner.root_dir
+        root_dir = self.base_dir
         file_asts = self.scanner.file_asts or {}
         graph_store = self.scanner.graph_store
         style = "Modular"
@@ -334,7 +402,8 @@ class NousMCPToolbox:
                 file_asts=file_asts,
                 root_dir=root_dir,
             ).analyze()
-            style = str(getattr(det, "primary_style", "Modular"))
+            raw_style = getattr(det, "primary_style", "Modular")
+            style = raw_style.value if hasattr(raw_style, "value") else str(raw_style)
         except Exception:
             pass
         payload = {

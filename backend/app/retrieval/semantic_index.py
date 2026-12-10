@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any, Optional, Sequence
+import weakref
 
 import numpy as np
 
@@ -29,7 +31,9 @@ from app.retrieval.storage import DocStoreReader
 from app.search.chunker import CodeChunk
 
 
-def _chunk_to_doc_dict(doc_id: int, chunk: CodeChunk) -> dict[str, Any]:
+def _chunk_to_doc_dict(doc_id: int, chunk: CodeChunk | dict[str, Any]) -> dict[str, Any]:
+    if isinstance(chunk, dict):
+        return {**chunk, "doc_id": int(doc_id)}
     return {
         "doc_id": int(doc_id),
         "id": chunk.id,
@@ -49,6 +53,28 @@ def _chunk_to_doc_dict(doc_id: int, chunk: CodeChunk) -> dict[str, Any]:
 
 class SemanticIndex:
     """Persistent semantic vector index over AST-bounded ``CodeChunk``s."""
+
+    _registry_lock = threading.Lock()
+    _active_instances: dict[Path, weakref.WeakSet[SemanticIndex]] = {}
+
+    @classmethod
+    def _register(cls, instance: SemanticIndex) -> None:
+        key = instance.index_dir.resolve()
+        with cls._registry_lock:
+            bucket = cls._active_instances.get(key)
+            if bucket is None:
+                bucket = weakref.WeakSet()
+                cls._active_instances[key] = bucket
+            bucket.add(instance)
+
+    @classmethod
+    def close_all_for_dir(cls, index_dir: str | Path) -> None:
+        key = Path(index_dir).resolve()
+        with cls._registry_lock:
+            bucket = cls._active_instances.get(key)
+            instances = list(bucket) if bucket is not None else []
+        for inst in instances:
+            inst.close()
 
     def __init__(
         self,
@@ -71,8 +97,10 @@ class SemanticIndex:
         self.hnsw: Optional[HNSWIndex] = None
         self._doc_store: Optional[DocStoreReader] = None
         self._fallback_docs: dict[int, dict[str, Any]] = {}
+        self._lexical_tombstones: set[int] = set()
         self.metadata: dict[str, Any] = {}
         self._closed = False
+        self._register(self)
 
     def build(
         self,
@@ -222,10 +250,20 @@ class SemanticIndex:
             and (target_dir / "doc_store.idx").is_file()
         ):
             instance._doc_store = DocStoreReader(target_dir)
+            lex_manifest = target_dir / "manifest.json"
+            if lex_manifest.is_file():
+                try:
+                    with open(lex_manifest, "r", encoding="utf-8") as fh:
+                        lm = json.load(fh)
+                    instance._lexical_tombstones = {int(x) for x in lm.get("tombstones", [])}
+                except (OSError, ValueError):
+                    instance._lexical_tombstones = set()
 
         return instance
 
     def _get_doc(self, doc_id: int) -> Optional[dict[str, Any]]:
+        if doc_id in self._lexical_tombstones:
+            return None
         if doc_id in self._fallback_docs:
             return self._fallback_docs[doc_id]
         if self._doc_store is not None:
@@ -241,7 +279,7 @@ class SemanticIndex:
     ) -> list[tuple[float, dict[str, Any]]]:
         """Run semantic ANN search and return ``[(cosine_sim, doc_dict), ...]``."""
         q_stripped = query.strip()
-        if not q_stripped or self.hnsw is None or limit <= 0:
+        if self._closed or not q_stripped or self.hnsw is None or limit <= 0:
             return []
 
         q_vec = self.provider.embed_query(q_stripped)
@@ -269,6 +307,12 @@ class SemanticIndex:
             self._doc_store.close()
             self._doc_store = None
         self._closed = True
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def __enter__(self) -> SemanticIndex:
         return self

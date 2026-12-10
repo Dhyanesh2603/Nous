@@ -23,7 +23,11 @@ class MCPToolCallRequest(BaseModel):
 def _get_server():
     if not app_state.scanner:
         raise HTTPException(status_code=400, detail="No repository loaded.")
-    return NousMCPToolbox(app_state.scanner).build_server()
+    return NousMCPToolbox(
+        app_state.scanner,
+        retrieval_service=app_state.get_retrieval_service(),
+        memory_store=app_state.get_memory_store(),
+    ).build_server()
 
 
 @router.get("/tools")

@@ -114,11 +114,15 @@ class MCPServer:
 
         method = msg.get("method")
         req_id = msg.get("id")
-        params = msg.get("params") or {}
+        raw_params = msg.get("params")
         is_notification = "id" not in msg
 
         if not isinstance(method, str):
             return self._err(req_id, -32600, "Invalid Request: missing method")
+
+        if raw_params is not None and not isinstance(raw_params, dict):
+            return self._err(req_id, -32602, "Invalid params: expected JSON object")
+        params: dict[str, Any] = raw_params or {}
 
         if method == "notifications/initialized":
             return None
@@ -181,9 +185,11 @@ class MCPServer:
             return None
         return self._err(req_id, -32601, f"Method not found: {method}")
 
-    def serve_stdio(self) -> None:
+    def serve_stdio(self, in_stream: Any = None, out_stream: Any = None) -> None:
         """Run the blocking stdio JSON-RPC loop (newline-delimited JSON)."""
-        for raw_line in sys.stdin:
+        inp = in_stream if in_stream is not None else sys.stdin
+        out = out_stream if out_stream is not None else sys.stdout
+        for raw_line in inp:
             line = raw_line.strip()
             if not line:
                 continue
@@ -191,11 +197,15 @@ class MCPServer:
                 msg = json.loads(line)
             except ValueError as exc:
                 resp = self._err(None, -32700, f"Parse error: {exc}")
-                sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
-                sys.stdout.flush()
+                out.write(json.dumps(resp, ensure_ascii=True) + "\n")
+                out.flush()
                 continue
 
-            resp = self.handle_message(msg)
+            try:
+                resp = self.handle_message(msg)
+            except Exception as exc:
+                req_id = msg.get("id") if isinstance(msg, dict) else None
+                resp = self._err(req_id, -32603, f"Internal error: {exc}")
             if resp is not None:
-                sys.stdout.write(json.dumps(resp, ensure_ascii=False, default=str) + "\n")
-                sys.stdout.flush()
+                out.write(json.dumps(resp, ensure_ascii=True, default=str) + "\n")
+                out.flush()

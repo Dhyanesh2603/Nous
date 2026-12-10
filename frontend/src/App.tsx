@@ -149,12 +149,20 @@ export function App() {
     setIsLoading(true);
     try {
       const statusRes = await fetchIngestStatus();
-      setStatus(statusRes);
+      setStatus((prev: any) => {
+        if (prev?.current_repo_path && prev.current_repo_path !== statusRes?.current_repo_path) {
+          setSelectedNode(null);
+          setBlastRadiusData(null);
+        }
+        return statusRes;
+      });
       if (statusRes && statusRes.is_loaded && statusRes.current_repo_path && statusRes.files_count > 0) {
         const data = await fetchGraphStructure(mode);
         setGraphData(data);
       } else {
         setGraphData(null);
+        setSelectedNode(null);
+        setBlastRadiusData(null);
       }
     } catch (err) {
       console.error('Failed to load graph structure:', err);
@@ -175,11 +183,14 @@ export function App() {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      const hasOpenNativeDialog = Boolean(document.querySelector('dialog[open]'));
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (!hasEnteredProject || hasOpenNativeDialog) return;
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'j') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+        if (!hasEnteredProject || hasOpenNativeDialog) return;
         e.preventDefault();
         setIsArchitectAIOpen((prev) => !prev);
       }
@@ -217,11 +228,14 @@ export function App() {
         setIsExportOpen(false);
         setIsExecutiveReportOpen(false);
         setIsPlatformDocsOpen(false);
+        setIsArchitectAIOpen(false);
+        setIsRippleOpen(false);
+        setIsArchaeologyOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [hasEnteredProject]);
 
   const handleViewModeChange = (mode: ViewMode) => {
     setViewMode(mode);
@@ -466,6 +480,7 @@ export function App() {
 
         {/* Command Palette Search Modal */}
         <SearchModal
+          key={`search-${status?.current_repo_path || 'none'}`}
           isOpen={isSearchOpen}
           onClose={() => setIsSearchOpen(false)}
           onSelectResult={handleSelectSearchResult}
@@ -777,20 +792,24 @@ export function App() {
           initialFile={archaeologyTargetFile}
         />
 
-        {/* Nous Ultimate Modals (Phases 8–11) */}
+        {/* Nous Ultimate Modals (Phases 8–11) — keyed by repo path to guarantee fresh state on switch */}
         <ContextCompilerModal
+          key={`cc-${status?.current_repo_path || 'none'}`}
           isOpen={isContextCompilerOpen}
           onClose={() => setIsContextCompilerOpen(false)}
         />
         <MemoryVaultModal
+          key={`mem-${status?.current_repo_path || 'none'}`}
           isOpen={isMemoryVaultOpen}
           onClose={() => setIsMemoryVaultOpen(false)}
         />
         <AnalystsHubModal
+          key={`an-${status?.current_repo_path || 'none'}`}
           isOpen={isAnalystsHubOpen}
           onClose={() => setIsAnalystsHubOpen(false)}
         />
         <MCPConnectModal
+          key={`mcp-${status?.current_repo_path || 'none'}`}
           isOpen={isMCPConnectOpen}
           onClose={() => setIsMCPConnectOpen(false)}
         />
