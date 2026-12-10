@@ -270,12 +270,17 @@ class ContextCompiler:
         arch_items: list[dict[str, Any]] = []
         graph_store = getattr(self.scanner, "graph_store", None)
         try:
-            detector = ArchitectureDetector(self.scanner)
-            arch_report = detector.detect()
+            detector = ArchitectureDetector(
+                graph_store=graph_store,
+                fact_store=getattr(self.scanner, "fact_store", None),
+                file_asts=self.scanner.file_asts,
+                root_dir=self.scanner.root_dir,
+            )
+            arch_report = detector.analyze()
             style_name = getattr(arch_report, "primary_style", "Modular")
-            confidence = getattr(arch_report, "confidence", 0.0)
+            confidence = float(getattr(arch_report, "primary_confidence", 0.0) or 0.0)
             arch_lines.append(f"- **Detected Style**: {style_name} (confidence {confidence:.0%})")
-            arch_items.append({"primary_style": str(style_name), "confidence": float(confidence)})
+            arch_items.append({"primary_style": str(style_name), "confidence": confidence})
         except Exception:
             arch_lines.append("- **Detected Style**: Polyglot Modular Codebase")
 
@@ -458,7 +463,7 @@ class ContextCompiler:
 
         # SAST security issues touching relevant files (or all critical/high on security task)
         try:
-            sec_scanner = SecurityScanner(self.scanner.root_dir, self.scanner.file_asts)
+            sec_scanner = SecurityScanner(self.scanner.root_dir)
             sec_report = sec_scanner.scan()
             for vuln in sec_report.vulnerabilities:
                 v_rel = vuln.relative_path.replace("\\", "/")
