@@ -22,10 +22,10 @@ router = APIRouter(prefix="/api/memory", tags=["Repository Memory"])
 
 
 def _get_store() -> RepositoryMemoryStore:
-    if not app_state.scanner:
+    store = app_state.get_memory_store()
+    if store is None:
         raise HTTPException(status_code=400, detail="No repository loaded.")
-    base_dir = getattr(app_state.scanner.search_engine, "root_dir", app_state.scanner.root_dir)
-    return RepositoryMemoryStore(base_dir)
+    return store
 
 
 @router.get("")
