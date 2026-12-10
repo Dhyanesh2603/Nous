@@ -55,6 +55,10 @@ import { PlatformDocumentationModal } from './components/docs/PlatformDocumentat
 import { ArchitectAIModal } from './components/ai/ArchitectAIModal';
 import { RippleSimulatorModal } from './components/ripple/RippleSimulatorModal';
 import { ArchaeologyModal } from './components/archaeology/ArchaeologyModal';
+import { ContextCompilerModal } from './components/context/ContextCompilerModal';
+import { MemoryVaultModal } from './components/memory/MemoryVaultModal';
+import { AnalystsHubModal } from './components/analysts/AnalystsHubModal';
+import { MCPConnectModal } from './components/mcp/MCPConnectModal';
 import './App.css';
 
 export function App() {
@@ -113,6 +117,12 @@ export function App() {
 
   const [isArchaeologyOpen, setIsArchaeologyOpen] = useState(false);
   const [archaeologyTargetFile, setArchaeologyTargetFile] = useState<string | undefined>(undefined);
+
+  // Nous Ultimate Modals (Phases 8–11)
+  const [isContextCompilerOpen, setIsContextCompilerOpen] = useState(false);
+  const [isMemoryVaultOpen, setIsMemoryVaultOpen] = useState(false);
+  const [isAnalystsHubOpen, setIsAnalystsHubOpen] = useState(false);
+  const [isMCPConnectOpen, setIsMCPConnectOpen] = useState(false);
 
   const handleOpenArchitectAI = (focusNodeId?: string, query?: string) => {
     setArchitectAIFocusNodeId(focusNodeId);
@@ -296,6 +306,10 @@ export function App() {
         onOpenArchitectAI={() => handleOpenArchitectAI()}
         onOpenRippleSimulator={() => handleOpenRippleSimulator()}
         onOpenArchaeology={handleOpenArchaeology}
+        onOpenContextCompiler={() => setIsContextCompilerOpen(true)}
+        onOpenMemoryVault={() => setIsMemoryVaultOpen(true)}
+        onOpenAnalystsHub={() => setIsAnalystsHubOpen(true)}
+        onOpenMCPConnect={() => setIsMCPConnectOpen(true)}
         onRefreshGraph={() => loadGraph()}
         currentRepoPath={status?.current_repo_path}
         onOpenGateway={() => setHasEnteredProject(false)}
@@ -363,6 +377,10 @@ export function App() {
             onOpenArchitectAI={() => handleOpenArchitectAI()}
             onOpenRippleSimulator={() => handleOpenRippleSimulator()}
             onOpenArchaeology={handleOpenArchaeology}
+            onOpenContextCompiler={() => setIsContextCompilerOpen(true)}
+            onOpenMemoryVault={() => setIsMemoryVaultOpen(true)}
+            onOpenAnalystsHub={() => setIsAnalystsHubOpen(true)}
+            onOpenMCPConnect={() => setIsMCPConnectOpen(true)}
           />
         ) : (
           <>
@@ -735,6 +753,24 @@ export function App() {
             setArchaeologyTargetFile(undefined);
           }}
           initialFile={archaeologyTargetFile}
+        />
+
+        {/* Nous Ultimate Modals (Phases 8–11) */}
+        <ContextCompilerModal
+          isOpen={isContextCompilerOpen}
+          onClose={() => setIsContextCompilerOpen(false)}
+        />
+        <MemoryVaultModal
+          isOpen={isMemoryVaultOpen}
+          onClose={() => setIsMemoryVaultOpen(false)}
+        />
+        <AnalystsHubModal
+          isOpen={isAnalystsHubOpen}
+          onClose={() => setIsAnalystsHubOpen(false)}
+        />
+        <MCPConnectModal
+          isOpen={isMCPConnectOpen}
+          onClose={() => setIsMCPConnectOpen(false)}
         />
 
         {/* Ingest Modal */}

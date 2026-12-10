@@ -187,7 +187,7 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
   };
 
   return (
-    <div className="h-screen w-full bg-slate-950 text-slate-100 font-sans overflow-y-auto overflow-x-hidden selection:bg-cyan-500/30 selection:text-cyan-200">
+    <div className="h-screen w-full bg-slate-950 nous-grid-bg text-slate-100 font-sans overflow-y-auto overflow-x-hidden selection:bg-cyan-500/30 selection:text-cyan-200">
       <div className="min-h-full w-full flex flex-col items-center justify-between relative pb-10">
       {/* Background Decorative Gradients */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
@@ -205,11 +205,11 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-extrabold text-base tracking-tight text-white font-sans">NOUS</span>
-              <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
-                v1.0
+              <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/35">
+                Ultimate v2.0
               </span>
             </div>
-            <span className="text-[11px] text-slate-400 block font-mono">Enterprise Software Intelligence</span>
+            <span className="text-[11px] text-slate-400 block font-mono">Intelligence Layer for AI Coding Agents</span>
           </div>
         </div>
 
@@ -243,18 +243,18 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
       <main className="w-full max-w-5xl px-4 sm:px-6 py-10 sm:py-14 flex flex-col items-center z-10 flex-1">
         {/* Hero Section */}
         <div className="text-center space-y-3.5 max-w-2xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-xs font-mono">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-mono">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Codebase Ingestion Gateway</span>
+            <span>AI agents should not read codebases. They should understand them.</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-white leading-tight">
-            How would you like to load your code?
+            Load a repository into Nous
           </h1>
 
           <p className="text-slate-400 text-sm sm:text-base leading-relaxed">
-            Select one of the three ingestion modes below to analyze syntax trees, dependency graphs,
-            database schemas, and architectural boundaries.
+            Build a live AST knowledge graph, custom mmap BM25 + HNSW vector index, token-budgeted
+            Context Compiler, Repository Memory Vault, and MCP server in seconds.
           </p>
         </div>
 

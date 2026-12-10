@@ -39,6 +39,8 @@ import {
   Sparkles,
   Activity,
   SlidersHorizontal,
+  Bookmark,
+  Plug,
 } from 'lucide-react';
 import type {
   GraphSummary,
@@ -92,6 +94,10 @@ interface RepositoryDashboardProps {
   onOpenArchitectAI?: () => void;
   onOpenRippleSimulator?: () => void;
   onOpenArchaeology?: (file?: string) => void;
+  onOpenContextCompiler?: () => void;
+  onOpenMemoryVault?: () => void;
+  onOpenAnalystsHub?: () => void;
+  onOpenMCPConnect?: () => void;
 }
 
 type SegmentId = 'canvas' | 'ai' | 'drift' | 'archaeology' | 'quality' | 'pr';
@@ -135,6 +141,10 @@ export const RepositoryDashboard: React.FC<RepositoryDashboardProps> = ({
   onOpenArchitectAI,
   onOpenRippleSimulator,
   onOpenArchaeology,
+  onOpenContextCompiler,
+  onOpenMemoryVault,
+  onOpenAnalystsHub,
+  onOpenMCPConnect,
 }) => {
   const [frameworks, setFrameworks] = useState<FrameworkOverviewReport | null>(null);
   const [gitChurn, setGitChurn] = useState<GitChurnReport | null>(null);
@@ -693,10 +703,10 @@ export const RepositoryDashboard: React.FC<RepositoryDashboardProps> = ({
     : allTools.filter((t) => t.segment === selectedSegment);
 
   return (
-    <div className="flex-1 overflow-y-auto bg-slate-950 text-slate-100 font-sans p-6 lg:p-10 space-y-8 select-none">
+    <div className="flex-1 overflow-y-auto bg-slate-950 nous-grid-bg text-slate-100 font-sans p-6 lg:p-10 space-y-7">
       {/* 1. HERO REPOSITORY OVERVIEW BANNER */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-900/90 to-slate-950 border border-slate-800 rounded-3xl p-6 lg:p-8 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none"></div>
+      <div className="bg-slate-900/80 backdrop-blur-md border border-slate-800/90 rounded-2xl p-6 lg:p-7 shadow-2xl relative overflow-hidden">
+        <div className="absolute -top-12 -right-12 w-80 h-80 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
           <div className="space-y-3 max-w-2xl">
@@ -737,51 +747,39 @@ export const RepositoryDashboard: React.FC<RepositoryDashboardProps> = ({
             </div>
 
             {/* Topology Status */}
-            <div className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl text-xs text-slate-300 flex items-start gap-2.5 leading-relaxed font-sans">
+            <div className="p-3 bg-slate-950/75 border border-slate-800/80 rounded-xl text-xs text-slate-300 flex items-start gap-2.5 leading-relaxed font-sans">
               <Network className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
               <div>
-                <span className="font-semibold text-cyan-300">Deterministic Topology: </span>
-                <span>AST graph with Clean Architecture boundary checker and DeepSeek V4 AI active.</span>
+                <span className="font-semibold text-cyan-300">Nous Ultimate Intelligence Layer: </span>
+                <span>Custom mmap BM25 + HNSW ANN + 3-signal Hybrid Fusion + Context Compiler + MCP Server active.</span>
               </div>
             </div>
           </div>
 
           {/* Quick Action Chips */}
-          <div className="flex items-center gap-2.5 flex-wrap lg:flex-nowrap flex-shrink-0">
-            {onOpenArchitectAI && (
-              <button
-                onClick={onOpenArchitectAI}
-                className="px-3.5 py-2.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 font-semibold text-xs transition flex items-center gap-2 shadow-lg shadow-cyan-950/30"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-                <span>Architect AI</span>
-              </button>
-            )}
+          <div className="flex items-center gap-2 flex-wrap lg:flex-nowrap flex-shrink-0">
+            <button
+              onClick={onOpenSearch}
+              className="px-3.5 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-700 text-slate-200 font-semibold text-xs transition flex items-center gap-2 cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Search / Q&amp;A</span>
+            </button>
 
             {onOpenRippleSimulator && (
               <button
                 onClick={onOpenRippleSimulator}
-                className="px-3.5 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 font-semibold text-xs transition flex items-center gap-2 shadow-lg shadow-rose-950/30"
+                className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 font-semibold text-xs transition flex items-center gap-2 cursor-pointer"
               >
-                <Activity className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
+                <Activity className="w-3.5 h-3.5 text-rose-400" />
                 <span>Ripple Effect</span>
-              </button>
-            )}
-
-            {onOpenArchaeology && (
-              <button
-                onClick={() => onOpenArchaeology()}
-                className="px-3.5 py-2.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 font-semibold text-xs transition flex items-center gap-2 shadow-lg shadow-amber-950/30"
-              >
-                <Compass className="w-3.5 h-3.5 text-amber-400" />
-                <span>Archaeology</span>
               </button>
             )}
 
             {onOpenExecutiveReport && (
               <button
                 onClick={onOpenExecutiveReport}
-                className="px-3.5 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-semibold text-xs transition flex items-center gap-2 shadow-lg shadow-emerald-950/30"
+                className="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 font-semibold text-xs transition flex items-center gap-2 cursor-pointer"
               >
                 <FileCheck2 className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Audit</span>
@@ -790,10 +788,10 @@ export const RepositoryDashboard: React.FC<RepositoryDashboardProps> = ({
 
             <button
               onClick={onOpenIngestModal}
-              className="px-3.5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs transition flex items-center gap-2 shadow-lg shadow-cyan-900/30"
+              className="px-3.5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition flex items-center gap-2 cursor-pointer"
             >
               <FolderGit2 className="w-3.5 h-3.5" />
-              <span>Switch</span>
+              <span>Switch Repo</span>
             </button>
           </div>
         </div>
@@ -826,6 +824,138 @@ export const RepositoryDashboard: React.FC<RepositoryDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 1.5 NOUS ULTIMATE — AI AGENT OPERATING SYSTEM LAUNCHPAD */}
+      <section aria-label="Nous Ultimate Intelligence Pillars" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-cyan-400">
+              Nous Ultimate · Agent Intelligence OS
+            </span>
+          </div>
+          <span className="text-[11px] font-mono text-slate-500">
+            Zero external search/vector DBs · 100% Local-First
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          {onOpenContextCompiler && (
+            <button
+              type="button"
+              onClick={onOpenContextCompiler}
+              className="group text-left p-4 rounded-2xl bg-slate-900/85 hover:bg-slate-900 border border-cyan-500/30 hover:border-cyan-400/60 transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <div className="p-2 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  <Layers className="w-4 h-4" />
+                </div>
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  Core Engine
+                </span>
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-50 group-hover:text-cyan-300 transition-colors">
+                  Context Compiler Studio
+                </h2>
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Compress 80k repo tokens into minimal, task-aware, token-budgeted AI agent context packs.
+                </p>
+              </div>
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-cyan-400">
+                <span>Compile context</span>
+                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </button>
+          )}
+
+          {onOpenMemoryVault && (
+            <button
+              type="button"
+              onClick={onOpenMemoryVault}
+              className="group text-left p-4 rounded-2xl bg-slate-900/85 hover:bg-slate-900 border border-amber-500/25 hover:border-amber-400/60 transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <div className="p-2 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  <Bookmark className="w-4 h-4" />
+                </div>
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  Persistent
+                </span>
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-50 group-hover:text-amber-300 transition-colors">
+                  Repository Memory Vault
+                </h2>
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Store &amp; auto-mine Architecture invariants, ADRs, Bug root causes, and Git churn hotspots.
+                </p>
+              </div>
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-400">
+                <span>Open memory vault</span>
+                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </button>
+          )}
+
+          {onOpenMCPConnect && (
+            <button
+              type="button"
+              onClick={onOpenMCPConnect}
+              className="group text-left p-4 rounded-2xl bg-slate-900/85 hover:bg-slate-900 border border-violet-500/30 hover:border-violet-400/60 transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <div className="p-2 rounded-xl bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                  <Plug className="w-4 h-4" />
+                </div>
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                  7 MCP Tools
+                </span>
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-50 group-hover:text-violet-300 transition-colors">
+                  MCP Agent Connect
+                </h2>
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Plug Claude Code, Cursor, VS Code &amp; Gemini CLI into Nous via stdio/HTTP MCP + live tester.
+                </p>
+              </div>
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-violet-400">
+                <span>Connect AI agents</span>
+                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </button>
+          )}
+
+          {onOpenAnalystsHub && (
+            <button
+              type="button"
+              onClick={onOpenAnalystsHub}
+              className="group text-left p-4 rounded-2xl bg-slate-900/85 hover:bg-slate-900 border border-emerald-500/25 hover:border-emerald-400/60 transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  5 Specialists
+                </span>
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-50 group-hover:text-emerald-300 transition-colors">
+                  Autonomous Analysts Hub
+                </h2>
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Run Architecture, Security, Performance, Refactoring &amp; Testing analysts for a ship verdict.
+                </p>
+              </div>
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+                <span>Run 5-analyst audit</span>
+                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </button>
+          )}
+        </div>
+      </section>
 
       {/* 2. COMMAND CENTER SEGMENT CONTROLS & INSTANT SEARCH BAR */}
       <div className="space-y-4">
