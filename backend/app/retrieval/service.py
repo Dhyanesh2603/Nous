@@ -30,6 +30,7 @@ class RetrievalService:
         self.scanner = scanner
         self._semantic: Optional[SemanticIndex] = None
         self._semantic_failed = False
+        self._semantic_stale = False
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------------ helpers
@@ -67,9 +68,10 @@ class RetrievalService:
 
     def _semantic_index(self) -> Optional[SemanticIndex]:
         with self._lock:
-            if self._semantic is not None:
+            if self._semantic is not None and not self._semantic._closed:
                 return self._semantic
-            if self._semantic_failed or self._vector_manifest() is None:
+            self._semantic = None
+            if self._semantic_failed or self._semantic_stale or self._vector_manifest() is None:
                 return None
             try:
                 self._semantic = SemanticIndex.open(self.index_dir)
@@ -145,15 +147,19 @@ class RetrievalService:
 
     def incremental_update(self, mode: str = "auto", auto_compact: bool = True) -> dict[str, Any]:
         with self._lock:
-            report = self._engine.incremental_update(mode=mode, auto_compact=auto_compact)
-            # Doc ids may have changed (compaction / new docs): vectors must be rebuilt.
+            # Close semantic DocStoreReader BEFORE updating/compacting so Windows
+            # never hits Errno 22 when rewriting doc_store.bin.
             had_semantic = self._vector_manifest() is not None
             self._close_semantic()
-        data = dict(report.__dict__) if hasattr(report, "__dict__") else dict(report)
-        data["semantic_stale"] = bool(
-            had_semantic
-            and (data.get("docs_added") or data.get("docs_tombstoned") or data.get("compacted"))
-        )
+            report = self._engine.incremental_update(mode=mode, auto_compact=auto_compact)
+            data = dict(report.__dict__) if hasattr(report, "__dict__") else dict(report)
+            stale = bool(
+                had_semantic
+                and (data.get("docs_added") or data.get("docs_tombstoned") or data.get("compacted"))
+            )
+            if stale:
+                self._semantic_stale = True
+        data["semantic_stale"] = stale
         return data
 
     def build_semantic_index(self, provider: str = "auto") -> dict[str, Any]:
@@ -172,6 +178,7 @@ class RetrievalService:
             index = SemanticIndex(self.index_dir, provider=get_embedding_provider(provider))
             summary = index.build(docs, doc_ids=doc_ids)  # type: ignore[arg-type]
             self._semantic = index
+            self._semantic_stale = False
             return summary
 
     def hybrid_search(
