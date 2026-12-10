@@ -195,8 +195,8 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
                   type="button"
                   onClick={() => onSelectWorkspace('graph')}
                   style={{
-                    background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
-                    color: '#020617',
+                    background: 'var(--cta-bg)',
+                    color: 'var(--cta-text)',
                   }}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold cursor-pointer"
                 >
@@ -243,32 +243,32 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
           <section
             style={{
               backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
+              borderColor: 'var(--border-default)',
             }}
-            className="lg:col-span-4 rounded-xl border p-5 flex flex-col justify-between gap-4"
+            className="lg:col-span-4 rounded-xl border p-5 flex flex-col justify-between gap-4 min-w-0"
           >
-            <div className="grid grid-cols-3 gap-3 font-mono">
-              <div>
-                <div style={{ color: 'var(--text-muted)' }} className="text-[10px] uppercase">
+            <div className="grid grid-cols-3 gap-4 font-mono">
+              <div className="min-w-0">
+                <div style={{ color: 'var(--text-muted)' }} className="text-[11px] font-semibold uppercase tracking-wide">
                   Files
                 </div>
-                <div className="text-xl font-bold tabular-nums mt-0.5">
+                <div className="text-xl font-bold tabular-nums mt-1 truncate">
                   {summary?.total_files ?? '—'}
                 </div>
               </div>
-              <div>
-                <div style={{ color: 'var(--text-muted)' }} className="text-[10px] uppercase">
+              <div className="min-w-0">
+                <div style={{ color: 'var(--text-muted)' }} className="text-[11px] font-semibold uppercase tracking-wide">
                   Symbols
                 </div>
-                <div className="text-xl font-bold tabular-nums mt-0.5">
+                <div className="text-xl font-bold tabular-nums mt-1 truncate">
                   {summary?.total_symbols ?? '—'}
                 </div>
               </div>
-              <div>
-                <div style={{ color: 'var(--text-muted)' }} className="text-[10px] uppercase">
+              <div className="min-w-0">
+                <div style={{ color: 'var(--text-muted)' }} className="text-[11px] font-semibold uppercase tracking-wide">
                   Edges
                 </div>
-                <div className="text-xl font-bold tabular-nums mt-0.5">
+                <div className="text-xl font-bold tabular-nums mt-1 truncate">
                   {summary?.total_dependencies ?? '—'}
                 </div>
               </div>
@@ -511,13 +511,23 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
               )}
             </section>
 
-            {/* Quick Deep Tools Shelf (Clean 3x2 — Immediately Discoverable, Zero Wall of Cards) */}
+            {/* Quick Deep Tools Shelf (Clean 3x2 + Direct Link to All 38 Tools) */}
             <section className="space-y-2.5">
-              <div
-                style={{ color: 'var(--text-muted)' }}
-                className="text-[11px] font-mono uppercase tracking-wider px-0.5"
-              >
-                Quick Intelligence Tools
+              <div className="flex items-center justify-between px-0.5">
+                <span
+                  style={{ color: 'var(--text-muted)' }}
+                  className="text-[11px] font-mono font-semibold uppercase tracking-wider"
+                >
+                  Quick Intelligence Tools
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onSelectWorkspace('tools')}
+                  style={{ color: 'var(--accent-primary)' }}
+                  className="text-xs font-semibold inline-flex items-center gap-1 hover:underline cursor-pointer"
+                >
+                  Browse all 38 tools <ArrowRight className="w-3 h-3" />
+                </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {TOOL_SHELF.map((tool) => {

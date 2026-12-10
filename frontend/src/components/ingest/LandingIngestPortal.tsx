@@ -164,8 +164,8 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
           <div className="flex items-center gap-3">
             <span
               style={{
-                background: 'linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)',
-                color: '#020617',
+                background: 'var(--cta-bg)',
+                color: 'var(--cta-text)',
               }}
               className="w-8 h-8 rounded-lg flex items-center justify-center font-mono text-sm font-extrabold"
             >
@@ -321,8 +321,8 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
                         type="submit"
                         disabled={isScanning || !gitUrl.trim()}
                         style={{
-                          background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
-                          color: '#020617',
+                          background: 'var(--cta-bg)',
+                          color: 'var(--cta-text)',
                         }}
                         className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
                       >
@@ -365,8 +365,8 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
                       type="submit"
                       disabled={isScanning || !localPath.trim()}
                       style={{
-                        background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
-                        color: '#020617',
+                        background: 'var(--cta-bg)',
+                        color: 'var(--cta-text)',
                       }}
                       className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
                     >
@@ -427,8 +427,8 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
                       type="submit"
                       disabled={isScanning || !selectedFile}
                       style={{
-                        background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
-                        color: '#020617',
+                        background: 'var(--cta-bg)',
+                        color: 'var(--cta-text)',
                       }}
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
                     >

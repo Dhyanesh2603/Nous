@@ -18,6 +18,7 @@ import {
 import { useTheme } from './hooks/useTheme';
 import { AppShell, type DeepToolId, type WorkspaceId } from './components/ui/AppShell';
 import { PulseHome } from './components/dashboard/PulseHome';
+import { AllToolsDirectory } from './components/dashboard/AllToolsDirectory';
 import { FilterBar } from './components/layout/FilterBar';
 import { ArchitectureCanvas } from './components/canvas/ArchitectureCanvas';
 import { NodeInspector } from './components/inspector/NodeInspector';
@@ -121,12 +122,6 @@ export function App() {
 
   const [isArchaeologyOpen, setIsArchaeologyOpen] = useState(false);
   const [archaeologyTargetFile, setArchaeologyTargetFile] = useState<string | undefined>(undefined);
-
-  // Nous Ultimate Modals (Phases 8–11)
-  const [isContextCompilerOpen, setIsContextCompilerOpen] = useState(false);
-  const [isMemoryVaultOpen, setIsMemoryVaultOpen] = useState(false);
-  const [isAnalystsHubOpen, setIsAnalystsHubOpen] = useState(false);
-  const [isMCPConnectOpen, setIsMCPConnectOpen] = useState(false);
 
   const handleOpenArchitectAI = (focusNodeId?: string, query?: string) => {
     setArchitectAIFocusNodeId(focusNodeId);
@@ -302,12 +297,129 @@ export function App() {
   }, [hasEnteredProject, status?.current_repo_path]);
 
   const handleOpenDeepTool = (tool: DeepToolId) => {
-    if (tool === 'drift') setIsDriftOpen(true);
-    else if (tool === 'ripple') handleOpenRippleSimulator();
-    else if (tool === 'security') setIsSecurityOpen(true);
-    else if (tool === 'history') setIsTimeMachineOpen(true);
-    else if (tool === 'data') setIsDatabaseOpen(true);
-    else if (tool === 'pr_docs') setIsPRImpactOpen(true);
+    switch (tool) {
+      case 'graph_file':
+        handleViewModeChange('file');
+        setActiveWorkspace('graph');
+        break;
+      case 'graph_frontend':
+        handleViewModeChange('frontend');
+        setActiveWorkspace('graph');
+        break;
+      case 'graph_backend':
+        handleViewModeChange('backend');
+        setActiveWorkspace('graph');
+        break;
+      case 'graph_module':
+        handleViewModeChange('module');
+        setActiveWorkspace('graph');
+        break;
+      case 'graph_symbol':
+        handleViewModeChange('symbol');
+        setActiveWorkspace('graph');
+        break;
+      case 'architect_ai':
+        handleOpenArchitectAI();
+        break;
+      case 'ripple':
+        handleOpenRippleSimulator();
+        break;
+      case 'impact':
+        setIsImpactOpen(true);
+        break;
+      case 'sequence':
+        setSequenceTargetSymbol(undefined);
+        setIsSequenceOpen(true);
+        break;
+      case 'drift':
+        setIsDriftOpen(true);
+        break;
+      case 'arch_style':
+        setIsArchitectureStyleOpen(true);
+        break;
+      case 'rules':
+        setIsRulesOpen(true);
+        break;
+      case 'compare':
+        setIsCompareOpen(true);
+        break;
+      case 'archaeology':
+        setArchaeologyTargetFile(undefined);
+        setIsArchaeologyOpen(true);
+        break;
+      case 'analytics':
+        setIsAnalyticsOpen(true);
+        break;
+      case 'history':
+        setIsTimeMachineOpen(true);
+        break;
+      case 'playback':
+        setIsPlaybackOpen(true);
+        break;
+      case 'timeline':
+        setIsTimelineOpen(true);
+        break;
+      case 'executive_report':
+        setIsExecutiveReportOpen(true);
+        break;
+      case 'tech_debt':
+        setIsTechDebtOpen(true);
+        break;
+      case 'dead_code':
+        setIsDeadCodeOpen(true);
+        break;
+      case 'clones':
+        setIsClonesOpen(true);
+        break;
+      case 'refactoring':
+        setIsRefactoringOpen(true);
+        break;
+      case 'test_advisor':
+        setIsTestAdvisorOpen(true);
+        break;
+      case 'module_health':
+        setIsModuleHealthOpen(true);
+        break;
+      case 'security':
+        setIsSecurityOpen(true);
+        break;
+      case 'data_flow':
+        setIsDataFlowOpen(true);
+        break;
+      case 'data':
+        setIsDatabaseOpen(true);
+        break;
+      case 'api_flow':
+        setIsApiFlowOpen(true);
+        break;
+      case 'api_mapper':
+        setIsApiMapperOpen(true);
+        break;
+      case 'dependencies':
+        setIsDependenciesOpen(true);
+        break;
+      case 'knowledge_graph':
+        setIsKnowledgeGraphOpen(true);
+        break;
+      case 'framework':
+        setIsFrameworkOpen(true);
+        break;
+      case 'pr_docs':
+        setIsPRImpactOpen(true);
+        break;
+      case 'code_review':
+        setIsReviewOpen(true);
+        break;
+      case 'migration':
+        setIsMigrationOpen(true);
+        break;
+      case 'docs':
+        setIsDocsOpen(true);
+        break;
+      case 'platform_docs':
+        setIsPlatformDocsOpen(true);
+        break;
+    }
   };
 
   const handleTraceSequence = (symbolId: string) => {
@@ -406,11 +518,13 @@ export function App() {
           />
         ) : activeWorkspace === 'agents' ? (
           <MCPConnectModal
-            key={`mcp-${status?.current_repo_path || 'none'}`}
+            key={`mcp-ws-${status?.current_repo_path || 'none'}`}
             inline
             isOpen
             onClose={() => setActiveWorkspace('pulse')}
           />
+        ) : activeWorkspace === 'tools' ? (
+          <AllToolsDirectory onOpenTool={handleOpenDeepTool} />
         ) : (
           <>
             {/* Left Filter & Controls Toolbar */}
@@ -463,6 +577,10 @@ export function App() {
             />
           </>
         )}
+      </div>
+
+      {/* Overlay Modals & Drawers (Mounted outside workspace flex row so they can never crush layout) */}
+      <>
 
         {/* Analytics Left Drawer */}
         <AnalyticsDrawer
@@ -794,28 +912,6 @@ export function App() {
           initialFile={archaeologyTargetFile}
         />
 
-        {/* Nous Ultimate Modals (Phases 8–11) — keyed by repo path to guarantee fresh state on switch */}
-        <ContextCompilerModal
-          key={`cc-${status?.current_repo_path || 'none'}`}
-          isOpen={isContextCompilerOpen}
-          onClose={() => setIsContextCompilerOpen(false)}
-        />
-        <MemoryVaultModal
-          key={`mem-${status?.current_repo_path || 'none'}`}
-          isOpen={isMemoryVaultOpen}
-          onClose={() => setIsMemoryVaultOpen(false)}
-        />
-        <AnalystsHubModal
-          key={`an-${status?.current_repo_path || 'none'}`}
-          isOpen={isAnalystsHubOpen}
-          onClose={() => setIsAnalystsHubOpen(false)}
-        />
-        <MCPConnectModal
-          key={`mcp-${status?.current_repo_path || 'none'}`}
-          isOpen={isMCPConnectOpen}
-          onClose={() => setIsMCPConnectOpen(false)}
-        />
-
         {/* Ingest Modal */}
         <IngestModal
           isOpen={isIngestModalOpen}
@@ -827,7 +923,7 @@ export function App() {
           initialTab={ingestModalTab}
           currentRepoPath={status?.current_repo_path}
         />
-      </div>
+      </>
     </AppShell>
   );
 }
