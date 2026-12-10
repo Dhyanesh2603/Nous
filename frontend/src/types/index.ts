@@ -1469,3 +1469,164 @@ export interface ArchitectureFixPromptResponse {
 }
 
 
+
+// ==========================================
+// PHASE 1-7: RETRIEVAL, FUSION, DSL & AGENTIC Q&A
+// ==========================================
+
+export type FusionMethod = 'rrf' | 'linear' | 'lexical';
+
+export interface SignalBreakdown {
+  lexical_score: number;
+  lexical_rank: number | null;
+  semantic_score: number;
+  semantic_rank: number | null;
+  graph_score: number;
+  graph_distance: number | null;
+  graph_rank: number | null;
+}
+
+export interface FusedResult {
+  doc_id: number;
+  chunk_id: string;
+  symbol_id: string | null;
+  symbol_name: string | null;
+  symbol_kind: string | null;
+  file_path: string;
+  relative_path: string;
+  start_line: number;
+  end_line: number;
+  snippet: string;
+  context_header: string;
+  final_score: number;
+  fusion_method: string;
+  signals: SignalBreakdown;
+  explanation: string;
+}
+
+export interface FusionResponse {
+  query: string;
+  fusion_method: string;
+  total_candidates: number;
+  elapsed_ms: number;
+  results: FusedResult[];
+}
+
+export interface QueryFilter {
+  field: string;
+  value: string;
+  negated: boolean;
+}
+
+export interface ParsedCodeQuery {
+  raw_query: string;
+  filters: QueryFilter[];
+  free_text: string;
+}
+
+export interface DSLResultItem {
+  doc_id: number;
+  chunk_id: string;
+  symbol_id: string | null;
+  symbol_name: string | null;
+  symbol_kind: string | null;
+  file_path: string;
+  relative_path: string;
+  language: string;
+  start_line: number;
+  end_line: number;
+  snippet: string;
+  context_header: string;
+  score: number;
+  matched_constraints: string[];
+}
+
+export interface DSLSearchResponse {
+  raw_query: string;
+  parsed_query: ParsedCodeQuery;
+  total_matches: number;
+  elapsed_ms: number;
+  results: DSLResultItem[];
+}
+
+export type SmartQueryResponse =
+  | ({ mode: 'dsl' } & DSLSearchResponse)
+  | ({ mode: 'hybrid' } & FusionResponse);
+
+export interface RetrievalStep {
+  step_num: number;
+  tool: string;
+  query: string;
+  reason: string;
+  num_hits: number;
+  top_hits: string[];
+  elapsed_ms: number;
+}
+
+export interface CitedChunk {
+  doc_id: number;
+  symbol_name: string | null;
+  symbol_kind: string | null;
+  relative_path: string;
+  start_line: number;
+  end_line: number;
+  score: number;
+  snippet: string;
+  source_tool: string;
+}
+
+export interface AgentQAResponse {
+  question: string;
+  intent: string;
+  answer: string;
+  citations: CitedChunk[];
+  trace: RetrievalStep[];
+  provider: string;
+  model: string;
+  is_fallback: boolean;
+  total_retrieval_calls: number;
+  elapsed_ms: number;
+}
+
+export interface RetrievalIndexStatus {
+  doc_count: number;
+  live_doc_count: number;
+  term_count: number;
+  tombstones_count: number;
+  avg_doc_len: number;
+  last_indexed_commit: string | null;
+  has_semantic_index: boolean;
+  semantic_vectors: number;
+  semantic_dim: number;
+  semantic_provider: string | null;
+  semantic_model: string | null;
+  index_dir: string;
+}
+
+export interface IncrementalUpdateReport {
+  mode: string;
+  files_added: string[];
+  files_modified: string[];
+  files_deleted: string[];
+  files_unchanged: number;
+  docs_added: number;
+  docs_tombstoned: number;
+  terms_touched: number;
+  terms_untouched: number;
+  touched_term_sample: string[];
+  compacted: boolean;
+  elapsed_ms: number;
+}
+
+export interface SemanticIndexBuildResponse {
+  count: number;
+  live_count: number;
+  dim: number;
+  provider: string;
+  model: string;
+  M: number;
+  ef_construction: number;
+  ef_search: number;
+  max_level: number;
+  elapsed_ms: number;
+}

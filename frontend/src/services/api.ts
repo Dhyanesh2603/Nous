@@ -28,6 +28,14 @@ import type {
   ArchitectureSynthesisResponse,
   SynthesizedBlueprint,
   ArchitectureFixPromptResponse,
+  FusionMethod,
+  FusionResponse,
+  DSLSearchResponse,
+  SmartQueryResponse,
+  AgentQAResponse,
+  RetrievalIndexStatus,
+  IncrementalUpdateReport,
+  SemanticIndexBuildResponse,
 } from '../types';
 
 const API_BASE_URL = 'http://127.0.0.1:8000/api';
@@ -540,6 +548,113 @@ export const generateBlueprintFixPrompt = async (
 ): Promise<ArchitectureFixPromptResponse> => {
   const res = await api.post<ArchitectureFixPromptResponse>('/analysis/drift/fix-prompt', {
     blueprint,
+  });
+  return res.data;
+};
+
+// ==========================================
+// PHASE 7 — HYBRID RETRIEVAL, DSL & AGENTIC Q&A APIs
+// ==========================================
+
+export const smartSearch = async (
+  query: string,
+  options?: {
+    method?: FusionMethod;
+    limit?: number;
+    context_file?: string;
+    context_symbol?: string;
+    kind?: string;
+  }
+): Promise<SmartQueryResponse> => {
+  const res = await api.post<SmartQueryResponse>('/search/query', {
+    query,
+    method: options?.method ?? 'rrf',
+    limit: options?.limit ?? 10,
+    context_file: options?.context_file ?? undefined,
+    context_symbol: options?.context_symbol ?? undefined,
+    kind: options?.kind ?? undefined,
+  });
+  return res.data;
+};
+
+export const hybridSearch = async (
+  query: string,
+  options?: {
+    method?: FusionMethod;
+    limit?: number;
+    context_file?: string;
+    context_symbol?: string;
+    kind?: string;
+  }
+): Promise<FusionResponse> => {
+  const res = await api.post<FusionResponse>('/search/hybrid', {
+    query,
+    method: options?.method ?? 'rrf',
+    limit: options?.limit ?? 10,
+    context_file: options?.context_file ?? undefined,
+    context_symbol: options?.context_symbol ?? undefined,
+    kind: options?.kind ?? undefined,
+  });
+  return res.data;
+};
+
+export const dslSearch = async (
+  query: string,
+  limit: number = 20
+): Promise<DSLSearchResponse> => {
+  const res = await api.post<DSLSearchResponse>('/search/dsl', {
+    query,
+    limit,
+  });
+  return res.data;
+};
+
+export const askCodebaseQA = async (
+  question: string,
+  options?: { max_steps?: number; use_llm?: boolean }
+): Promise<AgentQAResponse> => {
+  const res = await api.post<AgentQAResponse>('/search/ask', {
+    question,
+    max_steps: options?.max_steps ?? 5,
+    use_llm: options?.use_llm ?? true,
+  });
+  return res.data;
+};
+
+export const getRetrievalIndexStatus = async (): Promise<RetrievalIndexStatus> => {
+  const res = await api.get<RetrievalIndexStatus>('/search/index/status');
+  return res.data;
+};
+
+export const triggerIncrementalIndexUpdate = async (
+  mode: 'auto' | 'fs' | 'git' = 'auto',
+  autoCompact: boolean = true
+): Promise<IncrementalUpdateReport> => {
+  const res = await api.post<IncrementalUpdateReport>('/search/index/update', {
+    mode,
+    auto_compact: autoCompact,
+  });
+  return res.data;
+};
+
+export const buildSemanticIndex = async (
+  provider: 'auto' | 'fastembed' | 'hashing' | 'api' = 'auto'
+): Promise<SemanticIndexBuildResponse> => {
+  const res = await api.post<SemanticIndexBuildResponse>('/search/index/embed', {
+    provider,
+  });
+  return res.data;
+};
+
+export const explainRippleImpact = async (
+  targetId: string,
+  changeType: string = 'breaking',
+  useLlm: boolean = false
+): Promise<AgentQAResponse> => {
+  const res = await api.post<AgentQAResponse>('/analysis/ripple/explain', {
+    target_id: targetId,
+    change_type: changeType,
+    use_llm: useLlm,
   });
   return res.data;
 };
