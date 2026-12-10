@@ -43,6 +43,7 @@ from app.routers import (
     architect_ai_router,
     ripple_router,
     archaeology_router,
+    memory_router,
 )
 from app.state import app_state
 
@@ -107,6 +108,7 @@ app.include_router(executive_report_router)
 app.include_router(architect_ai_router)
 app.include_router(ripple_router)
 app.include_router(archaeology_router)
+app.include_router(memory_router)
 
 
 @app.get("/api/health")
