@@ -1,29 +1,117 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
 @import "tailwindcss";
 
-:root {
+/* ==========================================================================
+   Nous — Architectural Studio Design System
+   Dark Theme (Primary / Default) + Light Theme (Secondary)
+   ========================================================================== */
+
+:root,
+[data-theme="dark"] {
   color-scheme: dark;
-  accent-color: #22d3ee;
-  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  accent-color: #E5A00D;
+
+  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --surface-canvas: #030712;
-  --surface-elevated: rgba(15, 23, 42, 0.88);
-  --surface-border: rgba(148, 163, 184, 0.14);
-  --scrollbar-thumb: #475569;
-  --scrollbar-track: #0f172a;
+
+  /* 4-step warm carbon elevation */
+  --bg-canvas:        #0C0D10;
+  --bg-shell:         #111318;
+  --bg-surface:       #161920;
+  --bg-surface-hover: #1D212B;
+  --bg-inset:         #0E1015;
+
+  /* Crisp hairline borders */
+  --border-subtle:    #222631;
+  --border-default:   #2D3240;
+  --border-strong:    #3E4556;
+
+  /* Text hierarchy */
+  --text-primary:     #ECEEF2;
+  --text-secondary:   #9BA3B4;
+  --text-muted:       #666F82;
+  --text-inverse:     #0C0D10;
+
+  /* Signature Amber + Live Teal */
+  --accent-primary:       #E5A00D;
+  --accent-primary-hover: #F0B429;
+  --accent-primary-soft:  rgba(229, 160, 13, 0.12);
+  --accent-live:          #2E9E8F;
+  --accent-live-soft:     rgba(46, 158, 143, 0.14);
+
+  /* Semantic Status */
+  --status-pass:      #34C77B;
+  --status-pass-bg:   rgba(52, 199, 123, 0.12);
+  --status-warn:      #E5A00D;
+  --status-warn-bg:   rgba(229, 160, 13, 0.12);
+  --status-block:     #E55353;
+  --status-block-bg:  rgba(229, 83, 83, 0.13);
+  --status-info:      #5B9BF8;
+  --status-info-bg:   rgba(91, 155, 248, 0.12);
+
+  --dot-grid-color:   rgba(155, 163, 180, 0.14);
+  --scrollbar-thumb:  #353B4B;
+  --scrollbar-track:  #111318;
+  --backdrop-color:   rgba(8, 9, 12, 0.72);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  accent-color: #B87400;
+
+  /* Warm architectural paper */
+  --bg-canvas:        #F7F6F2;
+  --bg-shell:         #EFECE6;
+  --bg-surface:       #FFFFFF;
+  --bg-surface-hover: #F4F2EC;
+  --bg-inset:         #F2F0EA;
+
+  /* Stone hairline borders */
+  --border-subtle:    #E5E2D9;
+  --border-default:   #D5D1C5;
+  --border-strong:    #B9B3A4;
+
+  /* Ink text hierarchy */
+  --text-primary:     #17191E;
+  --text-secondary:   #4F5665;
+  --text-muted:       #7A8191;
+  --text-inverse:     #FFFFFF;
+
+  /* Deep Ochre + Deep Teal */
+  --accent-primary:       #B87400;
+  --accent-primary-hover: #9C6200;
+  --accent-primary-soft:  rgba(184, 116, 0, 0.10);
+  --accent-live:          #1A7A6D;
+  --accent-live-soft:     rgba(26, 122, 109, 0.10);
+
+  /* Semantic Status */
+  --status-pass:      #15803D;
+  --status-pass-bg:   rgba(21, 128, 61, 0.10);
+  --status-warn:      #B45309;
+  --status-warn-bg:   rgba(180, 83, 9, 0.10);
+  --status-block:     #C81E1E;
+  --status-block-bg:  rgba(200, 30, 30, 0.10);
+  --status-info:      #1D4ED8;
+  --status-info-bg:   rgba(29, 78, 216, 0.10);
+
+  --dot-grid-color:   rgba(23, 25, 30, 0.12);
+  --scrollbar-thumb:  #C5C0B4;
+  --scrollbar-track:  #EFECE6;
+  --backdrop-color:   rgba(23, 25, 30, 0.42);
 }
 
 ::selection {
-  background-color: rgba(34, 211, 238, 0.28);
-  color: #f8fafc;
+  background-color: var(--accent-primary-soft);
+  color: var(--text-primary);
 }
 
+html,
 body {
   margin: 0;
   padding: 0;
   font-family: var(--font-sans);
-  background-color: var(--surface-canvas);
-  color: #f8fafc;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -34,15 +122,31 @@ body {
   height: 100vh;
   margin: 0;
   padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
-/* Native accessible modal dialog styling & scroll containment */
+code,
+pre,
+kbd,
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Subtle architectural dot-grid (no neon glows) */
+.nous-dot-grid {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--dot-grid-color) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Native accessible modal dialog styling */
 dialog.nous-modal {
   padding: 0;
-  border: 1px solid rgba(51, 65, 85, 0.75);
-  border-radius: 1rem;
-  background: transparent;
-  color: #f8fafc;
+  border: 1px solid var(--border-default);
+  border-radius: 0.5rem;
+  background: var(--bg-surface);
+  color: var(--text-primary);
   max-width: min(92vw, 72rem);
   max-height: 90vh;
   margin: auto;
@@ -59,72 +163,40 @@ dialog.nous-modal:modal {
 }
 
 dialog.nous-modal::backdrop {
-  background: rgba(2, 6, 23, 0.78);
-  backdrop-filter: blur(8px);
-  overflow: hidden;
+  background: var(--backdrop-color);
   overscroll-behavior: contain;
-}
-
-/* Subtle architectural grid texture for flagship surfaces */
-.nous-grid-bg {
-  background-image:
-    radial-gradient(circle at 20% 0%, rgba(6, 182, 212, 0.09), transparent 45%),
-    radial-gradient(circle at 85% 15%, rgba(99, 102, 241, 0.08), transparent 40%),
-    linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
 }
 
 /* Custom handle dots on React Flow nodes */
 .handle-dot {
   width: 8px !important;
   height: 8px !important;
-  background-color: #06b6d4 !important;
-  border: 2px solid #020617 !important;
+  background-color: var(--accent-primary) !important;
+  border: 2px solid var(--bg-canvas) !important;
   border-radius: 50% !important;
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  transition: transform 0.15s ease;
 }
 
 .handle-dot:hover {
-  transform: scale(1.4);
-  background-color: #38bdf8 !important;
+  transform: scale(1.35);
 }
 
-/* Accessible standard scrollbar styling (contrast >= 3:1) */
+/* Accessible scrollbar styling */
 * {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
 }
 
-@supports not (scrollbar-color: auto) {
-  * {
-    scrollbar-width: auto;
-  }
-
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 5px;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: #22d3ee;
-  }
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
-/* Textarea vertical resize only */
-textarea {
-  resize: vertical;
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
 }
 
-/* Code viewer line numbers */
-.code-viewer-container pre {
-  margin: 0;
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 4px;
 }
