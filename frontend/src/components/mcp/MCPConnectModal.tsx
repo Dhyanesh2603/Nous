@@ -15,6 +15,7 @@ import { UltimateModal } from '../common/UltimateModal';
 interface MCPConnectModalProps {
   isOpen: boolean;
   onClose: () => void;
+  inline?: boolean;
 }
 
 const TOOL_PRESETS: Record<string, string> = {
@@ -27,7 +28,11 @@ const TOOL_PRESETS: Record<string, string> = {
   'nous.review': JSON.stringify({ analysts: ['architecture', 'security'], record_to_memory: false }, null, 2),
 };
 
-export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClose }) => {
+export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({
+  isOpen,
+  onClose,
+  inline = false,
+}) => {
   const [tab, setTab] = useState<'connect' | 'playground'>('connect');
   const [configs, setConfigs] = useState<MCPConfigResponse | null>(null);
   const [toolsData, setToolsData] = useState<MCPToolsListResponse | null>(null);
@@ -81,6 +86,7 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
     <UltimateModal
       isOpen={isOpen}
       onClose={onClose}
+      inline={inline}
       title="MCP AI Agent Integration"
       subtitle="Connect Claude Code, Cursor, VS Code / Copilot, and Gemini CLI directly to Nous"
       badge="Phase 10 · MCP JSON-RPC 2.0"

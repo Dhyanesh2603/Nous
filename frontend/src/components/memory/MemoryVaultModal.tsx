@@ -26,6 +26,7 @@ import { UltimateModal } from '../common/UltimateModal';
 interface MemoryVaultModalProps {
   isOpen: boolean;
   onClose: () => void;
+  inline?: boolean;
 }
 
 const TYPE_META: Record<MemoryType, { label: string; color: string; icon: React.ComponentType<{ className?: string }> }> = {
@@ -35,7 +36,11 @@ const TYPE_META: Record<MemoryType, { label: string; color: string; icon: React.
   development: { label: 'Development', color: 'bg-amber-500/15 text-amber-300 border-amber-500/35', icon: Cpu },
 };
 
-export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({ isOpen, onClose }) => {
+export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({
+  isOpen,
+  onClose,
+  inline = false,
+}) => {
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [activeType, setActiveType] = useState<MemoryType | 'all'>('all');
@@ -154,6 +159,7 @@ export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({ isOpen, onCl
     <UltimateModal
       isOpen={isOpen}
       onClose={onClose}
+      inline={inline}
       title="Repository Memory Vault"
       subtitle="Persistent Architecture, Decision (ADR), Bug & Hotspot memory injected into AI context packs"
       badge="Phase 8 · Long-Term Memory"

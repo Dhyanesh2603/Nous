@@ -12,8 +12,12 @@ import {
   fetchBlastRadius,
   fetchIngestStatus,
   fetchSamples,
+  fetchWatchStatus,
+  toggleWatchMode,
 } from './services/api';
-import { Header } from './components/layout/Header';
+import { useTheme } from './hooks/useTheme';
+import { AppShell, type DeepToolId, type WorkspaceId } from './components/ui/AppShell';
+import { PulseHome } from './components/dashboard/PulseHome';
 import { FilterBar } from './components/layout/FilterBar';
 import { ArchitectureCanvas } from './components/canvas/ArchitectureCanvas';
 import { NodeInspector } from './components/inspector/NodeInspector';
@@ -26,7 +30,6 @@ import { DatabaseModal } from './components/database/DatabaseModal';
 import { SecurityModal } from './components/security/SecurityModal';
 import { FrameworkModal } from './components/framework/FrameworkModal';
 import { IngestModal } from './components/ingest/IngestModal';
-import { RepositoryDashboard } from './components/dashboard/RepositoryDashboard';
 import { LandingIngestPortal } from './components/ingest/LandingIngestPortal';
 import { TimelineModal } from './components/timeline/TimelineModal';
 import { ApiFlowModal } from './components/apiflow/ApiFlowModal';
@@ -62,8 +65,9 @@ import { MCPConnectModal } from './components/mcp/MCPConnectModal';
 import './App.css';
 
 export function App() {
-  // Navigation Screens: 'dashboard' (landing overview) vs 'graph' (interactive visual architecture canvas)
-  const [activeScreen, setActiveScreen] = useState<'dashboard' | 'graph'>('dashboard');
+  const { theme, toggleTheme } = useTheme();
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('pulse');
+  const [isWatching, setIsWatching] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('file');
   const [layoutDirection, setLayoutDirection] = useState<'TB' | 'LR'>('TB');
   const [graphData, setGraphData] = useState<GraphStructureResponse | null>(null);
@@ -134,11 +138,6 @@ export function App() {
     setRippleTargetId(targetId);
     setRippleTargetType(targetType);
     setIsRippleOpen(true);
-  };
-
-  const handleOpenArchaeology = (file?: string) => {
-    setArchaeologyTargetFile(file);
-    setIsArchaeologyOpen(true);
   };
 
   const [blastRadiusData, setBlastRadiusData] = useState<BlastRadiusResponse | null>(null);
@@ -230,13 +229,6 @@ export function App() {
     loadGraph(mode);
   };
 
-  const handleNavigateToGraph = (mode: ViewMode) => {
-    setViewMode(mode);
-    setBlastRadiusData(null);
-    loadGraph(mode);
-    setActiveScreen('graph');
-  };
-
   const handleNodeClick = (nodeData: GraphNodeData) => {
     setSelectedNode(nodeData);
   };
@@ -245,18 +237,62 @@ export function App() {
     try {
       const blast = await fetchBlastRadius(targetId, targetType);
       setBlastRadiusData(blast);
-      setActiveScreen('graph');
+      setActiveWorkspace('graph');
     } catch (err) {
       console.error('Blast radius calculation failed:', err);
     }
   };
 
   const handleSelectSearchResult = (result: SearchResultItem) => {
-    const node = graphData?.nodes.find((n) => n.id === result.node_id || n.data.filePath === result.file_path);
+    const node = graphData?.nodes.find(
+      (n) =>
+        n.id === result.node_id ||
+        n.id === result.file_path ||
+        n.data.filePath === result.file_path ||
+        (result.relative_path && n.data.relativePath === result.relative_path)
+    );
     if (node) {
       setSelectedNode(node.data);
-      setActiveScreen('graph');
+      setActiveWorkspace('graph');
     }
+  };
+
+  const handleFocusFileInGraph = (relativePath: string) => {
+    const norm = relativePath.replace(/\\/g, '/');
+    const node = graphData?.nodes.find(
+      (n) =>
+        n.data.relativePath?.replace(/\\/g, '/') === norm ||
+        n.data.filePath?.replace(/\\/g, '/').endsWith(norm) ||
+        n.id === relativePath
+    );
+    if (node) {
+      setSelectedNode(node.data);
+    }
+    setActiveWorkspace('graph');
+  };
+
+  const handleToggleWatch = async () => {
+    try {
+      const res = await toggleWatchMode();
+      setIsWatching(res.is_watching);
+    } catch {
+      // ignore watch toggle errors
+    }
+  };
+
+  useEffect(() => {
+    if (!hasEnteredProject) return;
+    fetchWatchStatus()
+      .then((res) => setIsWatching(res.is_watching))
+      .catch(() => {});
+  }, [hasEnteredProject, status?.current_repo_path]);
+
+  const handleOpenDeepTool = (tool: DeepToolId) => {
+    if (tool === 'drift') setIsDriftOpen(true);
+    else if (tool === 'ripple') handleOpenRippleSimulator();
+    else if (tool === 'history') setIsTimeMachineOpen(true);
+    else if (tool === 'data') setIsDatabaseOpen(true);
+    else if (tool === 'pr_docs') setIsPRImpactOpen(true);
   };
 
   const handleTraceSequence = (symbolId: string) => {
@@ -270,117 +306,94 @@ export function App() {
       <LandingIngestPortal
         onIngestSuccess={() => {
           setHasEnteredProject(true);
+          setActiveWorkspace('pulse');
           loadGraph();
         }}
         samples={samples}
         currentLoadedPath={status?.is_loaded ? status?.current_repo_path : null}
         onResumeSession={() => {
           setHasEnteredProject(true);
+          setActiveWorkspace('pulse');
           loadGraph();
         }}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     );
   }
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
-      {/* Top Navigation Bar */}
-      <Header
-        activeScreen={activeScreen}
-        onNavigateScreen={setActiveScreen}
-        currentViewMode={viewMode}
-        onViewModeChange={handleViewModeChange}
-        onOpenSearch={() => setIsSearchOpen(true)}
-        onOpenSequence={() => {
-          setSequenceTargetSymbol(undefined);
-          setIsSequenceOpen(true);
-        }}
-        onOpenRules={() => setIsRulesOpen(true)}
-        onOpenClones={() => setIsClonesOpen(true)}
-        onOpenDatabase={() => setIsDatabaseOpen(true)}
-        onOpenSecurity={() => setIsSecurityOpen(true)}
-        onOpenFramework={() => setIsFrameworkOpen(true)}
-        onOpenExport={() => setIsExportOpen(true)}
-        onOpenExecutiveReport={() => setIsExecutiveReportOpen(true)}
-        onOpenPlatformDocs={() => setIsPlatformDocsOpen(true)}
-        onOpenArchitectAI={() => handleOpenArchitectAI()}
-        onOpenRippleSimulator={() => handleOpenRippleSimulator()}
-        onOpenArchaeology={handleOpenArchaeology}
-        onOpenContextCompiler={() => setIsContextCompilerOpen(true)}
-        onOpenMemoryVault={() => setIsMemoryVaultOpen(true)}
-        onOpenAnalystsHub={() => setIsAnalystsHubOpen(true)}
-        onOpenMCPConnect={() => setIsMCPConnectOpen(true)}
-        onRefreshGraph={() => loadGraph()}
-        currentRepoPath={status?.current_repo_path}
-        onOpenGateway={() => setHasEnteredProject(false)}
-      />
-
-      {/* Main Workspace: Either Landing Ingest Portal OR Repository Dashboard OR Architecture Graph */}
-      <main className="flex-1 relative flex overflow-hidden">
+    <AppShell
+      repoPath={status?.current_repo_path}
+      activeWorkspace={activeWorkspace}
+      onSelectWorkspace={setActiveWorkspace}
+      onOpenDeepTool={handleOpenDeepTool}
+      onOpenCommandPalette={() => setIsSearchOpen(true)}
+      onOpenSwitchRepo={() => {
+        setIngestModalTab('local');
+        setIsIngestModalOpen(true);
+      }}
+      onOpenExport={() => setIsExportOpen(true)}
+      onOpenArchitectAI={() => handleOpenArchitectAI()}
+      isWatching={isWatching}
+      onToggleWatch={handleToggleWatch}
+      theme={theme}
+      onToggleTheme={toggleTheme}
+    >
+      {/* Main Workspace Canvas */}
+      <div className="flex-1 min-h-0 relative flex overflow-hidden">
         {isLoading && !graphData && !status ? (
-          <div className="flex-1 flex flex-col items-center justify-center bg-slate-950 text-slate-400 gap-3">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400"></div>
+          <div className="flex-1 flex flex-col items-center justify-center gap-3" style={{ color: 'var(--text-secondary)' }}>
+            <div className="animate-spin rounded-full h-7 w-7 border-b-2" style={{ borderColor: 'var(--accent-primary)' }} />
             <span className="text-xs font-mono">Initializing software intelligence engine...</span>
           </div>
         ) : !status?.is_loaded || !status?.current_repo_path ? (
           <LandingIngestPortal
             onIngestSuccess={() => {
               setHasEnteredProject(true);
+              setActiveWorkspace('pulse');
               loadGraph();
             }}
             samples={samples}
             currentLoadedPath={null}
+            theme={theme}
+            onToggleTheme={toggleTheme}
           />
-        ) : activeScreen === 'dashboard' ? (
-          <RepositoryDashboard
+        ) : activeWorkspace === 'pulse' ? (
+          <PulseHome
             currentRepoPath={status?.current_repo_path}
             summary={graphData?.summary}
-            onNavigateToGraph={handleNavigateToGraph}
-            onOpenDatabase={() => setIsDatabaseOpen(true)}
-            onOpenSecurity={() => setIsSecurityOpen(true)}
-            onOpenFramework={() => setIsFrameworkOpen(true)}
-            onOpenSequence={() => {
-              setSequenceTargetSymbol(undefined);
-              setIsSequenceOpen(true);
-            }}
-            onOpenRules={() => setIsRulesOpen(true)}
-            onOpenClones={() => setIsClonesOpen(true)}
+            onSelectWorkspace={setActiveWorkspace}
+            onFocusFileInGraph={handleFocusFileInGraph}
             onOpenSearch={() => setIsSearchOpen(true)}
-            onOpenAnalytics={() => setIsAnalyticsOpen(true)}
-            onOpenIngestModal={() => {
-              setIngestModalTab('local');
-              setIsIngestModalOpen(true);
-            }}
-            onOpenTimeline={() => setIsTimelineOpen(true)}
-            onOpenApiFlow={() => setIsApiFlowOpen(true)}
-            onOpenDependencies={() => setIsDependenciesOpen(true)}
-            onOpenCompare={() => setIsCompareOpen(true)}
-            onOpenReview={() => setIsReviewOpen(true)}
-            onOpenDeadCode={() => setIsDeadCodeOpen(true)}
-            onOpenImpact={() => setIsImpactOpen(true)}
-            onOpenDataFlow={() => setIsDataFlowOpen(true)}
-            onOpenApiMapper={() => setIsApiMapperOpen(true)}
-            onOpenArchitectureStyle={() => setIsArchitectureStyleOpen(true)}
-            onOpenDrift={() => setIsDriftOpen(true)}
-            onOpenTechDebt={() => setIsTechDebtOpen(true)}
-            onOpenModuleHealth={() => setIsModuleHealthOpen(true)}
-            onOpenRefactoring={() => setIsRefactoringOpen(true)}
-            onOpenDocs={() => setIsDocsOpen(true)}
-            onOpenPRImpact={() => setIsPRImpactOpen(true)}
-            onOpenTestAdvisor={() => setIsTestAdvisorOpen(true)}
-            onOpenTimeMachine={() => setIsTimeMachineOpen(true)}
-            onOpenPlayback={() => setIsPlaybackOpen(true)}
-            onOpenKnowledgeGraph={() => setIsKnowledgeGraphOpen(true)}
-            onOpenMigration={() => setIsMigrationOpen(true)}
-            onOpenExecutiveReport={() => setIsExecutiveReportOpen(true)}
-            onOpenPlatformDocs={() => setIsPlatformDocsOpen(true)}
-            onOpenArchitectAI={() => handleOpenArchitectAI()}
-            onOpenRippleSimulator={() => handleOpenRippleSimulator()}
-            onOpenArchaeology={handleOpenArchaeology}
-            onOpenContextCompiler={() => setIsContextCompilerOpen(true)}
-            onOpenMemoryVault={() => setIsMemoryVaultOpen(true)}
-            onOpenAnalystsHub={() => setIsAnalystsHubOpen(true)}
-            onOpenMCPConnect={() => setIsMCPConnectOpen(true)}
+          />
+        ) : activeWorkspace === 'context' ? (
+          <ContextCompilerModal
+            key={`ctx-${status?.current_repo_path || 'none'}`}
+            inline
+            isOpen
+            onClose={() => setActiveWorkspace('pulse')}
+          />
+        ) : activeWorkspace === 'memory' ? (
+          <MemoryVaultModal
+            key={`mem-${status?.current_repo_path || 'none'}`}
+            inline
+            isOpen
+            onClose={() => setActiveWorkspace('pulse')}
+          />
+        ) : activeWorkspace === 'analysts' ? (
+          <AnalystsHubModal
+            key={`ana-${status?.current_repo_path || 'none'}`}
+            inline
+            isOpen
+            onClose={() => setActiveWorkspace('pulse')}
+          />
+        ) : activeWorkspace === 'agents' ? (
+          <MCPConnectModal
+            key={`mcp-${status?.current_repo_path || 'none'}`}
+            inline
+            isOpen
+            onClose={() => setActiveWorkspace('pulse')}
           />
         ) : (
           <>
@@ -401,9 +414,14 @@ export function App() {
             {/* Central Graph Canvas */}
             <div className="flex-1 relative h-full">
               {isLoading ? (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/80 z-20 gap-3">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400"></div>
-                  <span className="text-xs font-mono text-slate-400">Building architecture topology...</span>
+                <div
+                  style={{ backgroundColor: 'var(--bg-canvas)' }}
+                  className="absolute inset-0 flex flex-col items-center justify-center opacity-90 z-20 gap-3"
+                >
+                  <div className="animate-spin rounded-full h-7 w-7 border-b-2" style={{ borderColor: 'var(--accent-primary)' }} />
+                  <span className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
+                    Building architecture topology...
+                  </span>
                 </div>
               ) : null}
 
@@ -438,7 +456,7 @@ export function App() {
             const node = graphData?.nodes.find((n) => n.id === symId);
             if (node) {
               setSelectedNode(node.data);
-              setActiveScreen('graph');
+              setActiveWorkspace('graph');
             }
           }}
           onHighlightCycle={(_cycleFiles) => {
@@ -452,7 +470,7 @@ export function App() {
           onClose={() => setIsSearchOpen(false)}
           onSelectResult={handleSelectSearchResult}
           onCalculateBlastRadius={(nodeId) => handleCalculateBlastRadius(nodeId, 'file')}
-          onNavigateScreen={setActiveScreen}
+          onNavigateScreen={(screen) => setActiveWorkspace(screen === 'graph' ? 'graph' : 'pulse')}
           onViewModeChange={handleViewModeChange}
           onOpenSecurity={() => setIsSecurityOpen(true)}
           onOpenDatabase={() => setIsDatabaseOpen(true)}
@@ -468,10 +486,10 @@ export function App() {
             setIngestModalTab('local');
             setIsIngestModalOpen(true);
           }}
-          onOpenContextCompiler={() => setIsContextCompilerOpen(true)}
-          onOpenMemoryVault={() => setIsMemoryVaultOpen(true)}
-          onOpenAnalystsHub={() => setIsAnalystsHubOpen(true)}
-          onOpenMCPConnect={() => setIsMCPConnectOpen(true)}
+          onOpenContextCompiler={() => setActiveWorkspace('context')}
+          onOpenMemoryVault={() => setActiveWorkspace('memory')}
+          onOpenAnalystsHub={() => setActiveWorkspace('analysts')}
+          onOpenMCPConnect={() => setActiveWorkspace('agents')}
         />
 
         {/* Sequence Diagram Modal */}
@@ -560,7 +578,7 @@ export function App() {
             const node = graphData?.nodes.find((n) => n.id === symId);
             if (node) {
               setSelectedNode(node.data);
-              setActiveScreen('graph');
+              setActiveWorkspace('graph');
               setIsDeadCodeOpen(false);
             }
           }}
@@ -581,7 +599,7 @@ export function App() {
             const node = graphData?.nodes.find((n) => n.id === symId);
             if (node) {
               setSelectedNode(node.data);
-              setActiveScreen('graph');
+              setActiveWorkspace('graph');
               setIsDataFlowOpen(false);
             }
           }}
@@ -652,7 +670,7 @@ export function App() {
             const node = graphData?.nodes.find((n) => n.id === symId);
             if (node) {
               setSelectedNode(node.data);
-              setActiveScreen('graph');
+              setActiveWorkspace('graph');
               setIsTestAdvisorOpen(false);
             }
           }}
@@ -725,7 +743,7 @@ export function App() {
             const targetNode = graphData?.nodes.find((n) => n.id === nodeId || n.data?.filePath === nodeId);
             if (targetNode) {
               setSelectedNode(targetNode.data);
-              setActiveScreen('graph');
+              setActiveWorkspace('graph');
             }
           }}
         />
@@ -744,7 +762,7 @@ export function App() {
             const targetNode = graphData?.nodes.find((n) => n.id === nodeId || n.data?.filePath === nodeId);
             if (targetNode) {
               setSelectedNode(targetNode.data);
-              setActiveScreen('graph');
+              setActiveWorkspace('graph');
             }
           }}
         />
@@ -788,8 +806,8 @@ export function App() {
           initialTab={ingestModalTab}
           currentRepoPath={status?.current_repo_path}
         />
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }
 

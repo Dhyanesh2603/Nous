@@ -23,6 +23,7 @@ import { UltimateModal } from '../common/UltimateModal';
 interface ContextCompilerModalProps {
   isOpen: boolean;
   onClose: () => void;
+  inline?: boolean;
 }
 
 const TASK_TYPES: Array<{ id: ContextTaskType; label: string; hint: string }> = [
@@ -44,6 +45,7 @@ const STARTER_TASKS = [
 export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
   isOpen,
   onClose,
+  inline = false,
 }) => {
   const [task, setTask] = useState(STARTER_TASKS[0]);
   const [taskType, setTaskType] = useState<ContextTaskType>('feature');
@@ -92,6 +94,7 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
     <UltimateModal
       isOpen={isOpen}
       onClose={onClose}
+      inline={inline}
       title="Context Compiler Studio"
       subtitle="Compile minimal, architecture-grounded, token-budgeted context packs for AI coding agents"
       badge="Phase 9 · Core Engine"

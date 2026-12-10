@@ -20,6 +20,7 @@ import { UltimateModal } from '../common/UltimateModal';
 interface AnalystsHubModalProps {
   isOpen: boolean;
   onClose: () => void;
+  inline?: boolean;
 }
 
 const ANALYST_ICONS: Record<AnalystName, React.ComponentType<{ className?: string }>> = {
@@ -43,7 +44,11 @@ const SEV_BADGE: Record<string, string> = {
   low: 'bg-slate-800 text-slate-300 border-slate-700',
 };
 
-export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onClose }) => {
+export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({
+  isOpen,
+  onClose,
+  inline = false,
+}) => {
   const [report, setReport] = useState<AnalystsHubReport | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [scopeInput, setScopeInput] = useState('');
@@ -102,6 +107,7 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({ isOpen, onCl
     <UltimateModal
       isOpen={isOpen}
       onClose={onClose}
+      inline={inline}
       title="Autonomous Software Analysts Hub"
       subtitle="Coordinated 5-specialist review: Architecture · Security · Performance · Refactoring · Testing"
       badge="Phase 11 · Multi-Analyst"
