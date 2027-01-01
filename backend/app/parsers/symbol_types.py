@@ -31,6 +31,7 @@ class ASTSymbol(BaseModel):
     code_content: Optional[str] = None
     cyclomatic_complexity: int = 1
     parameters: List[str] = Field(default_factory=list)
+    base_classes: List[str] = Field(default_factory=list)
     return_type: Optional[str] = None
     decorators: List[str] = Field(default_factory=list)
 
