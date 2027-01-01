@@ -23,10 +23,10 @@ class FactStore:
 
     def load_facts(self, facts: List[CodeFact], routes: List[RouteFact]):
         self.clear()
-        self.facts = facts
-        self.routes = routes
+        self.facts = list(facts)
+        self.routes = list(routes)
 
-        for fact in facts:
+        for fact in self.facts:
             self.by_subject[fact.subject_id].append(fact)
             self.by_predicate[fact.predicate].append(fact)
             self.by_object[fact.object_id].append(fact)
@@ -51,39 +51,49 @@ class FactStore:
         file_path: Optional[str] = None,
         limit: int = 100,
     ) -> FactQueryResponse:
-        # Start with the most specific index candidate
-        candidates: Optional[List[CodeFact]] = None
-
-        if subject:
-            candidates = self.by_subject.get(subject, [])
-        elif object_:
-            candidates = self.by_object.get(object_, [])
+        # Use exact-match indexes directly; fall back to full scan for substring/relative_path queries
+        if subject and subject in self.by_subject:
+            # Prefer exact index only if no other keys contain subject as a substring
+            matching_keys = [k for k in self.by_subject if subject in k]
+            candidates = (
+                self.by_subject[subject]
+                if len(matching_keys) == 1
+                else [f for k in matching_keys for f in self.by_subject[k]]
+            )
+        elif object_ and object_ in self.by_object:
+            matching_keys = [k for k in self.by_object if object_ in k]
+            candidates = (
+                self.by_object[object_]
+                if len(matching_keys) == 1
+                else [f for k in matching_keys for f in self.by_object[k]]
+            )
         elif predicate:
             candidates = self.by_predicate.get(predicate, [])
         elif kind:
             candidates = self.by_kind.get(kind, [])
-        elif file_path:
-            candidates = self.by_file.get(file_path, [])
+        elif file_path and file_path in self.by_file:
+            candidates = self.by_file[file_path]
         else:
             candidates = self.facts
 
         results: List[CodeFact] = []
+        total_matches = 0
         for f in candidates:
-            if subject and f.subject_id != subject and subject not in f.subject_id:
+            if subject and subject not in f.subject_id:
                 continue
             if predicate and f.predicate != predicate:
                 continue
-            if object_ and f.object_id != object_ and object_ not in f.object_id:
+            if object_ and object_ not in f.object_id:
                 continue
             if kind and f.kind != kind:
                 continue
             if file_path and f.file_path != file_path and file_path not in f.relative_path:
                 continue
-            results.append(f)
-            if len(results) >= limit:
-                break
+            total_matches += 1
+            if len(results) < limit:
+                results.append(f)
 
-        return FactQueryResponse(total_matches=len(results), facts=results)
+        return FactQueryResponse(total_matches=total_matches, facts=results)
 
     def get_symbol_facts(self, symbol_id: str) -> Dict[str, Any]:
         """

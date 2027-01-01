@@ -105,13 +105,15 @@ class GoASTParser(BaseASTParser):
                     if is_method:
                         recv_node = child.child_by_field_name("receiver")
                         if recv_node:
-                            receiver = self.get_node_text(recv_node, source_bytes).strip("()")
+                            receiver = self._extract_receiver_type(recv_node, source_bytes)
 
                     scope = receiver or current_scope
                     symbol_id = f"{file_path}::{f'{scope}.' if scope else ''}{func_name}"
-                    complexity = self.calculate_cyclomatic_complexity(child, GO_BRANCH_NODES)
-                    
-                    if func_name[0].isupper():
+                    complexity = self.calculate_cyclomatic_complexity(
+                        child, GO_BRANCH_NODES, skip_subtree_types={"func_literal"}
+                    )
+
+                    if func_name and func_name[0].isupper():
                         exports.append(
                             ASTExport(
                                 file_path=file_path,
@@ -156,8 +158,8 @@ class GoASTParser(BaseASTParser):
                     type_name = self.get_node_text(name_node, source_bytes)
                     kind = SymbolKind.INTERFACE if type_node and type_node.type == "interface_type" else SymbolKind.CLASS
                     symbol_id = f"{file_path}::{type_name}"
-                    
-                    if type_name[0].isupper():
+
+                    if type_name and type_name[0].isupper():
                         exports.append(
                             ASTExport(
                                 file_path=file_path,
@@ -206,3 +208,17 @@ class GoASTParser(BaseASTParser):
                 current_scope=current_scope,
                 current_symbol_id=current_symbol_id,
             )
+
+    @staticmethod
+    def _extract_receiver_type(recv_node: Node, source_bytes: bytes) -> Optional[str]:
+        for param in recv_node.children:
+            if param.type == "parameter_declaration":
+                type_node = param.child_by_field_name("type")
+                if type_node:
+                    text = BaseASTParser.get_node_text(type_node, source_bytes)
+                    return text.lstrip("*").strip() or None
+        raw = BaseASTParser.get_node_text(recv_node, source_bytes).strip("()").strip()
+        if not raw:
+            return None
+        parts = raw.split()
+        return parts[-1].lstrip("*").strip() or None

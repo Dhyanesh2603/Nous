@@ -21,26 +21,37 @@ class BaseASTParser(ABC):
         return source_bytes[node.start_byte:node.end_byte].decode("utf-8", errors="replace")
 
     @staticmethod
-    def calculate_cyclomatic_complexity(node: Node, branch_node_types: set[str]) -> int:
+    def calculate_cyclomatic_complexity(
+        node: Node,
+        branch_node_types: set[str],
+        skip_subtree_types: Optional[set[str]] = None,
+    ) -> int:
         """
         Calculates cyclomatic complexity for a given function/method AST subtree
         by counting decision points (if, while, for, case, and/or expressions, etc.) + 1.
+        Optionally skips descending into nested scopes listed in skip_subtree_types.
         """
         complexity = 1
         cursor = node.walk()
         visited_children = False
-        
+
         while True:
             if not visited_children:
-                if cursor.node.type in branch_node_types:
-                    complexity += 1
-                if cursor.goto_first_child():
-                    continue
+                is_nested_skip = (
+                    skip_subtree_types is not None
+                    and cursor.node != node
+                    and cursor.node.type in skip_subtree_types
+                )
+                if not is_nested_skip:
+                    if cursor.node.type in branch_node_types:
+                        complexity += 1
+                    if cursor.goto_first_child():
+                        continue
             if cursor.goto_next_sibling():
                 visited_children = False
             elif cursor.goto_parent():
                 visited_children = True
             else:
                 break
-                
+
         return complexity

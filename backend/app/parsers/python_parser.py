@@ -156,6 +156,7 @@ class PythonASTParser(BaseASTParser):
         current_scope: Optional[str] = None,
         current_symbol_id: Optional[str] = None,
         pending_decorators: Optional[List[str]] = None,
+        is_class_scope: bool = False,
     ):
         for child in node.children:
             # 0. Decorated Definition
@@ -179,6 +180,7 @@ class PythonASTParser(BaseASTParser):
                         current_scope=current_scope,
                         current_symbol_id=current_symbol_id,
                         pending_decorators=decs,
+                        is_class_scope=is_class_scope,
                     )
                 continue
 
@@ -224,6 +226,7 @@ class PythonASTParser(BaseASTParser):
                         docstring=docstring,
                         code_content=self.get_node_text(child, source_bytes),
                         parameters=superclasses,
+                        base_classes=superclasses,
                         decorators=pending_decorators or [],
                     )
                 )
@@ -240,6 +243,7 @@ class PythonASTParser(BaseASTParser):
                         exports,
                         current_scope=f"{current_scope}.{class_name}" if current_scope else class_name,
                         current_symbol_id=symbol_id,
+                        is_class_scope=True,
                     )
                 continue
 
@@ -248,23 +252,29 @@ class PythonASTParser(BaseASTParser):
                 name_node = child.child_by_field_name("name")
                 func_name = self.get_node_text(name_node, source_bytes) if name_node else "anonymous"
                 symbol_id = f"{file_path}::{f'{current_scope}.' if current_scope else ''}{func_name}"
-                
-                is_method = current_scope is not None
-                is_async = child.type == "async_function_definition"
-                
+
+                is_method = is_class_scope
+                is_async = child.type == "async_function_definition" or any(
+                    c.type == "async" for c in child.children
+                )
+
                 params = self._extract_parameters(child, source_bytes)
                 ret_node = child.child_by_field_name("return_type")
                 return_type = self.get_node_text(ret_node, source_bytes) if ret_node else None
                 docstring = self._extract_docstring(child, source_bytes)
-                
+
                 decorators = list(pending_decorators or [])
                 for c in child.children:
                     if c.type == "decorator":
                         decorators.append(self.get_node_text(c, source_bytes))
 
                 signature = (f"async " if is_async else "") + f"def {func_name}({', '.join(params)})" + (f" -> {return_type}" if return_type else "")
-                complexity = self.calculate_cyclomatic_complexity(child, PYTHON_BRANCH_NODES)
-                
+                complexity = self.calculate_cyclomatic_complexity(
+                    child,
+                    PYTHON_BRANCH_NODES,
+                    skip_subtree_types={"function_definition", "async_function_definition", "class_definition", "lambda"},
+                )
+
                 # Top-level non-underscore function is exported
                 if not current_scope and not func_name.startswith("_"):
                     exports.append(
@@ -275,7 +285,7 @@ class PythonASTParser(BaseASTParser):
                         )
                     )
 
-                kind = SymbolKind.ASYNC_FUNCTION if is_async else (SymbolKind.METHOD if is_method else SymbolKind.FUNCTION)
+                kind = SymbolKind.METHOD if is_method else (SymbolKind.ASYNC_FUNCTION if is_async else SymbolKind.FUNCTION)
                 symbols.append(
                     ASTSymbol(
                         id=symbol_id,
@@ -309,6 +319,7 @@ class PythonASTParser(BaseASTParser):
                         exports,
                         current_scope=f"{current_scope}.{func_name}" if current_scope else func_name,
                         current_symbol_id=symbol_id,
+                        is_class_scope=False,
                     )
                 continue
 
@@ -339,6 +350,7 @@ class PythonASTParser(BaseASTParser):
                     exports,
                     current_scope=current_scope,
                     current_symbol_id=current_symbol_id,
+                    is_class_scope=is_class_scope,
                 )
 
     def _extract_parameters(self, func_node: Node, source_bytes: bytes) -> List[str]:
@@ -350,6 +362,17 @@ class PythonASTParser(BaseASTParser):
                     params.append(self.get_node_text(p, source_bytes))
         return params
 
+    @staticmethod
+    def _strip_string_literal(literal: str) -> str:
+        idx = 0
+        while idx < len(literal) and literal[idx] in "rRuUbBfF":
+            idx += 1
+        body = literal[idx:]
+        for delim in ('"""', "'''", '"', "'"):
+            if len(body) >= 2 * len(delim) and body.startswith(delim) and body.endswith(delim):
+                return body[len(delim) : len(body) - len(delim)].strip()
+        return body.strip()
+
     def _extract_docstring(self, node: Node, source_bytes: bytes) -> Optional[str]:
         body = node.child_by_field_name("body")
         if body and len(body.children) > 0:
@@ -358,5 +381,5 @@ class PythonASTParser(BaseASTParser):
                 expr = first_stmt.children[0] if first_stmt.children else None
                 if expr and expr.type == "string":
                     doc = self.get_node_text(expr, source_bytes)
-                    return doc.strip('"""\'\'\'').strip()
+                    return self._strip_string_literal(doc)
         return None

@@ -113,10 +113,10 @@ class FactExtractor:
                     fact_counter += 1
 
                 # Inheritance Facts: Class inherits from Base / implements Interface
-                if sym.kind in (SymbolKind.CLASS, SymbolKind.INTERFACE) and sym.parameters:
-                    for base in sym.parameters:
-                        clean_base = base.replace("extends", "").replace("implements", "").strip()
-                        if clean_base:
+                raw_bases = sym.base_classes if sym.base_classes else sym.parameters
+                if sym.kind in (SymbolKind.CLASS, SymbolKind.INTERFACE) and raw_bases:
+                    for base in raw_bases:
+                        for clean_base in self._split_inheritance_bases(base):
                             facts.append(
                                 CodeFact(
                                     id=f"fact_{fact_counter}",
@@ -156,8 +156,8 @@ class FactExtractor:
                         route_info = self._parse_route_decorator(dec)
                         if route_info:
                             method, path = route_info
-                            route_id = f"route::{method}::{path}"
-                            
+                            route_id = f"route::{method}::{path}::{sym.id}"
+
                             r_fact = RouteFact(
                                 id=route_id,
                                 http_method=method,
@@ -210,10 +210,10 @@ class FactExtractor:
                 is_instantiation = False
                 target_class = None
 
-                if "new " in call.raw_call:
+                if call.raw_call.lstrip().startswith("new "):
                     is_instantiation = True
-                    target_class = callee_name.replace("new ", "").split("(")[0].strip()
-                elif callee_name in known_types or (callee_name and callee_name[0].isupper() and "." not in callee_name):
+                    target_class = callee_name.removeprefix("new ").split("(")[0].strip()
+                elif callee_name in known_types:
                     is_instantiation = True
                     target_class = callee_name
 
@@ -234,6 +234,11 @@ class FactExtractor:
                     fact_counter += 1
 
         return facts, routes
+
+    @staticmethod
+    def _split_inheritance_bases(raw_base: str) -> List[str]:
+        parts = re.split(r"\b(?:extends|implements)\b|,", raw_base)
+        return [p.strip() for p in parts if p.strip()]
 
     def _parse_route_decorator(self, decorator_text: str) -> Optional[Tuple[str, str]]:
         # e.g., @app.get("/users") or @router.post("/items/{id}")
