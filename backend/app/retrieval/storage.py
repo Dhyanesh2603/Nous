@@ -68,6 +68,7 @@ class IndexManifest:
     file_to_doc_ids: dict[str, list[int]] = field(default_factory=dict)
     file_fingerprints: dict[str, dict[str, Any]] = field(default_factory=dict)
     last_indexed_commit: Optional[str] = None
+    lexical_generation: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -90,6 +91,7 @@ class IndexManifest:
                 for k, v in self.file_fingerprints.items()
             },
             "last_indexed_commit": self.last_indexed_commit,
+            "lexical_generation": self.lexical_generation,
         }
 
     @classmethod
@@ -114,6 +116,8 @@ class IndexManifest:
         }
         raw_commit = data.get("last_indexed_commit")
         last_indexed_commit = str(raw_commit) if raw_commit is not None else None
+        raw_gen = data.get("lexical_generation")
+        lexical_generation = str(raw_gen) if raw_gen is not None else ""
         return cls(
             magic=magic,
             version=version,
@@ -130,6 +134,7 @@ class IndexManifest:
             },
             file_fingerprints=file_fingerprints,
             last_indexed_commit=last_indexed_commit,
+            lexical_generation=lexical_generation,
         )
 
     def save(self, path: str | Path) -> None:
@@ -378,9 +383,14 @@ class DocStoreReader:
         record_size = DOC_IDX_STRUCT.size
         for i in range(self._count):
             rec_id, byte_offset, _ = DOC_IDX_STRUCT.unpack_from(self._idx_mm, i * record_size)
+            if byte_offset + _UINT32_STRUCT.size > self._bin_size:
+                continue
             json_len = _UINT32_STRUCT.unpack_from(self._bin_mm, byte_offset)[0]
             start = byte_offset + _UINT32_STRUCT.size
-            raw = self._bin_mm[start : start + json_len]
+            end = start + json_len
+            if end > self._bin_size:
+                continue
+            raw = self._bin_mm[start:end]
             yield rec_id, json.loads(raw.decode("utf-8"))
 
     def close(self) -> None:
@@ -406,17 +416,24 @@ class TermDictWriter:
         self.index_dir.mkdir(parents=True, exist_ok=True)
         self.dict_path = self.index_dir / "terms.dict"
         self.idx_path = self.index_dir / "terms.idx"
+        self._dict_tmp = self.index_dir / "terms.dict.tmp"
+        self._idx_tmp = self.index_dir / "terms.idx.tmp"
 
-        self._dict_fh: Optional[BinaryIO] = open(self.dict_path, "wb")
+        self._dict_fh: Optional[BinaryIO] = open(self._dict_tmp, "wb")
         try:
-            self._idx_fh: Optional[BinaryIO] = open(self.idx_path, "wb")
+            self._idx_fh: Optional[BinaryIO] = open(self._idx_tmp, "wb")
         except Exception:
             self._dict_fh.close()
             self._dict_fh = None
+            try:
+                self._dict_tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
             raise
 
         self._dict_offset: int = 0
         self._count: int = 0
+        self._aborted: bool = False
 
     def write_entry(self, entry: TermEntry) -> None:
         """Write a single ``TermEntry`` (caller must supply entries in sorted term order)."""
@@ -454,21 +471,41 @@ class TermDictWriter:
         if self._idx_fh is not None:
             self._idx_fh.flush()
 
-    def close(self) -> None:
+    def close(self, commit: bool = True) -> None:
+        should_commit = commit and not self._aborted
+        had_open = self._dict_fh is not None or self._idx_fh is not None
         if self._dict_fh is not None:
             self._dict_fh.flush()
+            if should_commit:
+                os.fsync(self._dict_fh.fileno())
             self._dict_fh.close()
             self._dict_fh = None
         if self._idx_fh is not None:
             self._idx_fh.flush()
+            if should_commit:
+                os.fsync(self._idx_fh.fileno())
             self._idx_fh.close()
             self._idx_fh = None
+
+        if not had_open:
+            return
+        if should_commit:
+            os.replace(self._dict_tmp, self.dict_path)
+            os.replace(self._idx_tmp, self.idx_path)
+        else:
+            for tmp in (self._dict_tmp, self._idx_tmp):
+                try:
+                    tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def __enter__(self) -> TermDictWriter:
         return self
 
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
-        self.close()
+        if exc_type is not None:
+            self._aborted = True
+        self.close(commit=(exc_type is None))
 
 
 class TermDictReader:
@@ -497,9 +534,12 @@ class TermDictReader:
             pos = 0
             meta_size = _TERM_META_STRUCT.size
             while pos + _UINT16_STRUCT.size <= self._dict_size:
-                offsets.append(pos)
                 term_len = _UINT16_STRUCT.unpack_from(self._dict_mm, pos)[0]
-                pos += _UINT16_STRUCT.size + term_len + meta_size
+                next_pos = pos + _UINT16_STRUCT.size + term_len + meta_size
+                if next_pos > self._dict_size:
+                    break
+                offsets.append(pos)
+                pos = next_pos
             self._fallback_offsets = offsets
             self._count = len(offsets)
         else:

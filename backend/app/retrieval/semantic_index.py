@@ -106,6 +106,7 @@ class SemanticIndex:
         self,
         chunks: list[CodeChunk],
         doc_ids: Optional[list[int]] = None,
+        lexical_generation: Optional[str] = None,
     ) -> dict[str, Any]:
         """Embed ``chunks``, build the HNSW graph, and persist to ``self.index_dir``."""
         t0 = time.perf_counter()
@@ -135,15 +136,32 @@ class SemanticIndex:
         if ids:
             hnsw.insert_batch(ids, vectors)
 
-        extra_meta = {
+        resolved_gen = lexical_generation
+        if resolved_gen is None:
+            lex_manifest_path = self.index_dir / "manifest.json"
+            if lex_manifest_path.is_file():
+                try:
+                    with open(lex_manifest_path, "r", encoding="utf-8") as fh:
+                        lm = json.load(fh)
+                    resolved_gen = str(lm.get("lexical_generation") or "")
+                except (OSError, ValueError):
+                    resolved_gen = ""
+            else:
+                resolved_gen = ""
+
+        extra_meta: dict[str, Any] = {
             "provider": self.provider.provider_name,
             "model": self.provider.model_name,
+            "lexical_generation": resolved_gen,
         }
+        provider_base_url = getattr(self.provider, "_base_url", None)
+        if provider_base_url:
+            extra_meta["base_url"] = str(provider_base_url)
         hnsw.save(self.index_dir, extra_metadata=extra_meta)
         self.hnsw = hnsw
         self.metadata = extra_meta
 
-        # Prefer shared Phase 1/2 DocStore if present with matching docs; otherwise
+        # Prefer shared Phase 1/2 DocStore if present with ALL matching docs; otherwise
         # persist standalone semantic_docs.json so SemanticIndex works independently.
         has_doc_store = (
             (self.index_dir / "doc_store.bin").is_file()
@@ -152,12 +170,8 @@ class SemanticIndex:
         semantic_docs_path = self.index_dir / "semantic_docs.json"
         if has_doc_store:
             self._doc_store = DocStoreReader(self.index_dir)
-            # Verify all doc_ids exist in doc_store; if not, fall back to semantic_docs.json.
-            sample_ok = (not ids) or (
-                self._doc_store.get_doc(ids[0]) is not None
-                and self._doc_store.get_doc(ids[-1]) is not None
-            )
-            if sample_ok:
+            all_docs_ok = all(self._doc_store.get_doc(doc_id) is not None for doc_id in ids)
+            if all_docs_ok:
                 self._fallback_docs = {}
                 if semantic_docs_path.exists():
                     try:
@@ -222,9 +236,19 @@ class SemanticIndex:
                 kwargs["model_name"] = str(model_name)
             if prov_name == "hashing":
                 kwargs["dim"] = dim
+            elif prov_name == "api":
+                if manifest.get("base_url"):
+                    kwargs["base_url"] = str(manifest["base_url"])
+                kwargs["dim"] = dim
             provider = get_embedding_provider(prov_name, **kwargs)
 
         hnsw = HNSWIndex.load(target_dir)
+        if getattr(provider, "_dim", None) is not None and int(provider.dim) != hnsw.dim:
+            raise ValueError(
+                f"Embedding provider dimension mismatch: provider={provider.provider_name}"
+                f"({provider.model_name}) produces dim={provider.dim}, "
+                f"but HNSW index requires dim={hnsw.dim}"
+            )
         instance = cls(
             index_dir=target_dir,
             provider=provider,
@@ -236,7 +260,10 @@ class SemanticIndex:
         instance.metadata = {
             "provider": manifest.get("provider", provider.provider_name),
             "model": manifest.get("model", provider.model_name),
+            "lexical_generation": str(manifest.get("lexical_generation") or ""),
         }
+        if manifest.get("base_url"):
+            instance.metadata["base_url"] = str(manifest["base_url"])
 
         semantic_docs_path = target_dir / "semantic_docs.json"
         if semantic_docs_path.is_file():
@@ -245,7 +272,7 @@ class SemanticIndex:
             instance._fallback_docs = {int(k): v for k, v in raw_docs.items()}
 
         if (
-            not instance._fallback_docs
+            not semantic_docs_path.is_file()
             and (target_dir / "doc_store.bin").is_file()
             and (target_dir / "doc_store.idx").is_file()
         ):
@@ -283,8 +310,15 @@ class SemanticIndex:
             return []
 
         q_vec = self.provider.embed_query(q_stripped)
+        if q_vec.shape[0] != self.hnsw.dim:
+            raise ValueError(
+                f"Query embedding dimension mismatch: got {q_vec.shape[0]}, "
+                f"expected {self.hnsw.dim}"
+            )
+        tomb_pad = len(self._lexical_tombstones)
+        desired = (limit * 3 if kind_filter else limit) + tomb_pad
         fetch_k = min(
-            max(limit * 3 if kind_filter else limit, limit),
+            max(desired, limit),
             max(1, self.hnsw.live_count),
         )
         raw_hits = self.hnsw.search(q_vec, k=fetch_k, ef_search=ef_search)

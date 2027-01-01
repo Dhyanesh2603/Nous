@@ -100,6 +100,8 @@ class HNSWIndex:
             raise ValueError(
                 f"Vector dimension mismatch: expected {self.dim}, got {arr.shape[0]}"
             )
+        if not np.all(np.isfinite(arr)):
+            arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
         norm = float(np.linalg.norm(arr))
         if norm > 1e-12:
             arr = arr / norm
@@ -497,30 +499,59 @@ class HNSWIndex:
 
         # Load hnsw.bin
         hnsw_bytes = (target_dir / "hnsw.bin").read_bytes()
+        hnsw_len = len(hnsw_bytes)
         offset = 0
+        if offset + _UINT32_STRUCT.size > hnsw_len:
+            raise ValueError("Corrupted hnsw.bin: truncated layer count header")
         num_layers = _UINT32_STRUCT.unpack_from(hnsw_bytes, offset)[0]
         offset += _UINT32_STRUCT.size
 
         layers: list[dict[int, list[int]]] = []
         for _ in range(num_layers):
+            if offset + _UINT32_STRUCT.size > hnsw_len:
+                raise ValueError("Corrupted hnsw.bin: truncated node count header")
             num_nodes = _UINT32_STRUCT.unpack_from(hnsw_bytes, offset)[0]
             offset += _UINT32_STRUCT.size
             layer_adj: dict[int, list[int]] = {}
             for _ in range(num_nodes):
+                if offset + _NODE_HDR_STRUCT.size > hnsw_len:
+                    raise ValueError("Corrupted hnsw.bin: truncated node header")
                 node_idx, deg = _NODE_HDR_STRUCT.unpack_from(hnsw_bytes, offset)
                 offset += _NODE_HDR_STRUCT.size
+                if node_idx >= count:
+                    raise ValueError(
+                        f"Corrupted hnsw.bin: node_idx {node_idx} out of bounds for count {count}"
+                    )
                 if deg > 0:
+                    byte_len = deg * 4
+                    if offset + byte_len > hnsw_len:
+                        raise ValueError("Corrupted hnsw.bin: truncated neighbor list")
                     neighbors = list(struct.unpack_from(f"<{deg}I", hnsw_bytes, offset))
-                    offset += deg * 4
+                    if any(nb >= count for nb in neighbors):
+                        raise ValueError(
+                            f"Corrupted hnsw.bin: neighbor index out of bounds for count {count}"
+                        )
+                    offset += byte_len
                 else:
                     neighbors = []
                 layer_adj[node_idx] = neighbors
             layers.append(layer_adj)
 
+        entry_point = int(manifest.get("entry_point", -1))
+        if entry_point != -1 and not (0 <= entry_point < count):
+            raise ValueError(
+                f"Invalid vector manifest entry_point {entry_point} for count {count}"
+            )
+        doc_ids = [int(d) for d in manifest.get("doc_ids", [])]
+        if len(doc_ids) != count:
+            raise ValueError(
+                f"vector_manifest.json doc_ids length ({len(doc_ids)}) does not match count ({count})"
+            )
+
         index._layers = layers
-        index._entry_point = int(manifest.get("entry_point", -1))
+        index._entry_point = entry_point
         index._max_level = int(manifest.get("max_level", -1))
-        index._node_to_doc = [int(d) for d in manifest.get("doc_ids", [])]
+        index._node_to_doc = doc_ids
         index._doc_to_node = {
             doc_id: node_idx for node_idx, doc_id in enumerate(index._node_to_doc)
         }
