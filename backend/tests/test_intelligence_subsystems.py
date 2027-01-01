@@ -5,6 +5,7 @@ from app.analysis.security_scanner import SecurityScanner
 from app.analysis.performance_analyzer import PerformanceAnalyzer
 from app.analysis.health_scorecard import HealthScorecardCalculator
 from app.analysis.ai_copilot import AICopilotEngine
+from app.config import settings
 from app.scanner import RepoScanner
 
 
@@ -84,7 +85,7 @@ def process_items(items):
 
 
 def test_health_scorecard_and_copilot():
-    fixture_dir = r"D:\Nous\backend\tests\fixtures\python_project"
+    fixture_dir = str((settings.FIXTURES_DIR / "python_project").resolve())
     scanner = RepoScanner(fixture_dir)
     scanner.scan_and_index()
 
@@ -102,7 +103,7 @@ def test_health_scorecard_and_copilot():
     assert len(answer.cited_files) >= 1
 
     # 3. Impact Analysis
-    impact = copilot.predict_impact(r"D:\Nous\backend\tests\fixtures\python_project\main.py")
+    impact = copilot.predict_impact(str((settings.FIXTURES_DIR / "python_project" / "main.py").resolve()))
     assert impact.risk_level in ("Low", "Medium", "High", "Critical")
 
     # 4. Onboarding Roadmap

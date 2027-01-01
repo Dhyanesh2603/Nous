@@ -1,5 +1,6 @@
 import os
 import pytest
+from app.config import settings
 from app.scanner import RepoScanner
 from app.analysis.dead_code_detector import DeadCodeDetector
 from app.analysis.impact_simulator import ImpactSimulator, SimulationType
@@ -10,7 +11,7 @@ from app.analysis.security_scanner import SecurityScanner
 
 @pytest.fixture
 def python_scanner():
-    fixture_path = os.path.abspath(r"D:\Nous\backend\tests\fixtures\python_project")
+    fixture_path = str((settings.FIXTURES_DIR / "python_project").resolve())
     scanner = RepoScanner(fixture_path)
     scanner.scan_and_index()
     return scanner

@@ -5,11 +5,12 @@ from pathlib import Path
 import pytest
 from app.scanner import RepoScanner
 from app.git_cloner import GitCloner, _force_rmtree
+from app.config import settings
 from app.state import app_state
 
 
 def test_single_file_scan():
-    single_file = r"D:\Nous\backend\tests\fixtures\python_project\main.py"
+    single_file = str((settings.FIXTURES_DIR / "python_project" / "main.py").resolve())
     scanner = RepoScanner(single_file)
     assert scanner.is_single_file is True
 
@@ -78,7 +79,7 @@ def test_scanner_falls_back_when_ripex_times_out(tmp_path: Path, monkeypatch):
 
 
 def test_state_load_single_file():
-    single_file = r"D:\Nous\backend\tests\fixtures\python_project\main.py"
+    single_file = str((settings.FIXTURES_DIR / "python_project" / "main.py").resolve())
     stats = app_state.load_repository(single_file)
     assert stats["is_single_file"] is True
     assert stats["total_files_parsed"] == 1
