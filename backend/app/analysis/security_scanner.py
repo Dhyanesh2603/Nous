@@ -479,21 +479,47 @@ class SecurityScanner:
                             vuln_id += 1
 
                     # 9. Check Missing Authentication on Sensitive Operations
-                    if any(term in line.lower() for term in SENSITIVE_HANDLER_NAMES) and ("def " in line or "async def " in line or "function " in line):
-                        # Check preceding 3 lines for auth decorator
-                        preceding = "".join(lines[max(0, line_idx - 3):line_idx])
-                        if not any(d in preceding.lower() for d in ("auth", "guard", "login", "permission", "admin")):
+                    if any(term in line.lower() for term in SENSITIVE_HANDLER_NAMES) and re.search(r"\b(?:async\s+def|def|function)\s+\w+", line):
+                        # Collect adjacent decorator lines (ignore comments) and multi-line signature
+                        auth_markers = ("auth", "guard", "login", "permission", "admin", "verify_", "current_user", "require_")
+                        has_auth = False
+                        j = line_idx - 1
+                        while j >= 0 and j >= line_idx - 8:
+                            prev = lines[j].strip()
+                            if not prev:
+                                j -= 1
+                                continue
+                            if prev.startswith("#") or prev.startswith("//"):
+                                j -= 1
+                                continue
+                            if prev.startswith("@"):
+                                if any(d in prev.lower() for d in auth_markers):
+                                    has_auth = True
+                                    break
+                                j -= 1
+                                continue
+                            break
+                        if not has_auth:
+                            sig_lines = []
+                            for k in range(line_idx, min(len(lines), line_idx + 8)):
+                                sig_lines.append(lines[k])
+                                if "):" in lines[k] or "{" in lines[k] or ") ->" in lines[k]:
+                                    break
+                            sig_text = " ".join(sig_lines)
+                            if "Depends(" in sig_text and any(d in sig_text.lower() for d in auth_markers):
+                                has_auth = True
+                        if not has_auth:
                             vulnerabilities.append(
                                 SecurityVulnerability(
                                     id=f"VULN-{vuln_id:04d}",
-                                    title=f"Sensitive Operation Missing Authentication Guard",
+                                    title="Sensitive Operation Missing Authentication Guard",
                                     category="Missing Authentication",
                                     severity="high",
                                     file_path=file_path,
                                     relative_path=rel_path,
                                     line_number=line_no,
                                     matched_snippet=line_str[:120],
-                                    remediation="Apply authentication decorator (@require_auth or guard) to protect privileged administrative operations.",
+                                    remediation="Apply authentication decorator (@require_auth or Depends(get_current_user)) to protect privileged administrative operations.",
                                     cwe="CWE-306",
                                     owasp_category="A07:2021-Identification and Authentication Failures",
                                 )
