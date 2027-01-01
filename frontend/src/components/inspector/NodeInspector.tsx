@@ -14,12 +14,13 @@ import {
 } from 'lucide-react';
 import type { GraphNodeData, FileContentResponse, SymbolFactsResponse } from '../../types';
 import { fetchFileContent, fetchSymbolFacts } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 import { CodePreview } from './CodePreview';
 
 interface NodeInspectorProps {
   node: GraphNodeData | null;
   onClose: () => void;
-  onCalculateBlastRadius: (nodeId: string) => void;
+  onCalculateBlastRadius: (nodeId: string, nodeType?: 'symbol' | 'file') => void;
   onTraceSequence?: (symbolId: string) => void;
   onAskArchitectAI?: (nodeId: string, label: string) => void;
   onSimulateRipple?: (nodeId: string, nodeType: 'file' | 'symbol') => void;
@@ -44,30 +45,57 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
     if (!node) {
       setFileContent(null);
       setSymbolFacts(null);
+      setIsLoadingFile(false);
+      setIsLoadingFacts(false);
       return;
     }
 
+    let cancelled = false;
     const filePath = node.filePath || node.relativePath || (node.id.startsWith('mod::') ? null : node.id);
     if (filePath && !node.id.startsWith('mod::')) {
       setIsLoadingFile(true);
       fetchFileContent(filePath, node.startLine, node.endLine)
-        .then((res) => setFileContent(res))
-        .catch((err) => console.error('Failed to load file content:', err))
-        .finally(() => setIsLoadingFile(false));
+        .then((res) => {
+          if (!cancelled) setFileContent(res);
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            console.error('Failed to load file content:', err);
+            setFileContent(null);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoadingFile(false);
+        });
     } else {
       setFileContent(null);
+      setIsLoadingFile(false);
     }
 
     // Load symbol facts
     if (!node.id.startsWith('mod::')) {
       setIsLoadingFacts(true);
       fetchSymbolFacts(node.id)
-        .then((res) => setSymbolFacts(res))
-        .catch((err) => console.error('Failed to load facts:', err))
-        .finally(() => setIsLoadingFacts(false));
+        .then((res) => {
+          if (!cancelled) setSymbolFacts(res);
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            console.error('Failed to load facts:', err);
+            setSymbolFacts(null);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoadingFacts(false);
+        });
     } else {
       setSymbolFacts(null);
+      setIsLoadingFacts(false);
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [node]);
 
   if (!node) return null;
@@ -76,11 +104,13 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
   const isSymbol = !!node.kind || node.id.includes('::');
   const isFile = !isModule && !isSymbol;
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const textToCopy = node.filePath || node.relativePath || node.name || node.label || '';
-    navigator.clipboard.writeText(textToCopy);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const ok = await copyToClipboard(textToCopy);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   return (
@@ -121,7 +151,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
       {/* Action Bar */}
       <div className="p-3 border-b border-slate-800 bg-slate-950/20 flex items-center gap-2">
         <button
-          onClick={() => onCalculateBlastRadius(node.id)}
+          onClick={() => onCalculateBlastRadius(node.id, isSymbol ? 'symbol' : 'file')}
           className="flex-1 py-2 px-3 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-semibold text-xs transition flex items-center justify-center gap-2"
         >
           <Zap className="w-3.5 h-3.5 fill-current" />
@@ -287,6 +317,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
               content={fileContent.content}
               language={fileContent.language}
               startLine={fileContent.start_line}
+              endLine={fileContent.end_line}
             />
           ) : (
             <div className="py-12 text-center text-slate-500 text-xs">No code preview available.</div>
