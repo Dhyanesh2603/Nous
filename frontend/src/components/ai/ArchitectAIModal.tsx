@@ -19,6 +19,7 @@ import {
   fetchSuggestedAIQuestions,
   setAIProviderKey,
 } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface ArchitectAIModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export const ArchitectAIModal: React.FC<ArchitectAIModalProps> = ({
   const [query, setQuery] = useState(initialQuery || '');
   const [response, setResponse] = useState<ArchitectAIResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([]);
   const [aiStatus, setAiStatus] = useState<AIProviderStatus | null>(null);
@@ -48,78 +50,109 @@ export const ArchitectAIModal: React.FC<ArchitectAIModalProps> = ({
   const [isSavingKey, setIsSavingKey] = useState<boolean>(false);
   const [keySavedMessage, setKeySavedMessage] = useState<string>('');
 
-  useEffect(() => {
-    if (isOpen) {
-      // Load AI providers & suggested questions
-      fetchAIStatus()
-        .then((res) => {
-          setAiStatus(res);
-          if (res.providers?.nvidia?.available) {
-            setSelectedProvider('nvidia');
-            setSelectedModel(res.providers.nvidia.default_model || 'deepseek-ai/deepseek-v4-flash');
-          } else {
-            setSelectedProvider(res.active_default || 'offline');
-          }
-        })
-        .catch((err) => console.error('Failed to fetch AI status:', err));
-
-      fetchSuggestedAIQuestions()
-        .then((res) => setSuggestedQuestions(res.questions || []))
-        .catch((err) => console.error('Failed to fetch suggested questions:', err));
-
-      if (initialQuery) {
-        setQuery(initialQuery);
-        handleExecuteQuery(initialQuery);
-      } else if (focusNodeId) {
-        const defaultQ = `Explain the architecture role and dependencies of ${focusNodeId}`;
-        setQuery(defaultQ);
-        handleExecuteQuery(defaultQ, focusNodeId);
-      }
-    }
-  }, [isOpen, initialQuery, focusNodeId]);
-
-  const handleExecuteQuery = async (queryText: string, nodeFocus?: string) => {
+  const handleExecuteQuery = async (
+    queryText: string,
+    nodeFocus?: string,
+    overrideProvider?: string,
+    overrideModel?: string
+  ) => {
     if (!queryText.trim()) return;
+    const providerToUse = overrideProvider ?? selectedProvider;
+    const modelToUse = overrideModel ?? selectedModel;
     setLoading(true);
+    setErrorMsg(null);
     try {
       const res = await fetchArchitectAIQuery(
         queryText.trim(),
-        selectedProvider || undefined,
-        selectedModel || undefined,
+        providerToUse || undefined,
+        modelToUse || undefined,
         nodeFocus || focusNodeId,
         apiKeyInput.trim() || undefined
       );
       setResponse(res);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to execute Architect AI query:', err);
+      setErrorMsg(err?.response?.data?.detail || err?.message || 'Failed to execute Architect AI query.');
     } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
+    const init = async () => {
+      let resolvedProvider = selectedProvider;
+      let resolvedModel = selectedModel;
+      try {
+        const res = await fetchAIStatus();
+        if (cancelled) return;
+        setAiStatus(res);
+        if (res.providers?.nvidia?.available) {
+          resolvedProvider = 'nvidia';
+          resolvedModel = res.providers.nvidia.default_model || 'deepseek-ai/deepseek-v4-flash';
+        } else {
+          resolvedProvider = res.active_default || 'offline';
+          resolvedModel = res.providers?.[resolvedProvider]?.default_model || '';
+        }
+        setSelectedProvider(resolvedProvider);
+        setSelectedModel(resolvedModel);
+      } catch (err) {
+        if (!cancelled) console.error('Failed to fetch AI status:', err);
+      }
+
+      fetchSuggestedAIQuestions()
+        .then((res) => {
+          if (!cancelled) setSuggestedQuestions(res.questions || []);
+        })
+        .catch((err) => {
+          if (!cancelled) console.error('Failed to fetch suggested questions:', err);
+        });
+
+      if (cancelled) return;
+      if (initialQuery) {
+        setQuery(initialQuery);
+        await handleExecuteQuery(initialQuery, focusNodeId, resolvedProvider, resolvedModel);
+      } else if (focusNodeId) {
+        const defaultQ = `Explain the architecture role and dependencies of ${focusNodeId}`;
+        setQuery(defaultQ);
+        await handleExecuteQuery(defaultQ, focusNodeId, resolvedProvider, resolvedModel);
+      }
+    };
+
+    init();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, initialQuery, focusNodeId]);
+
   const handleSaveKey = async () => {
     if (!apiKeyInput.trim()) return;
     setIsSavingKey(true);
     try {
-      const res = await setAIProviderKey('nvidia', apiKeyInput.trim(), selectedModel);
+      const targetProvider = selectedProvider && selectedProvider !== 'offline' ? selectedProvider : 'nvidia';
+      const res = await setAIProviderKey(targetProvider, apiKeyInput.trim(), selectedModel || undefined);
       setAiStatus(res.active_status);
       setKeySavedMessage('API Key saved & active!');
       setTimeout(() => setKeySavedMessage(''), 3500);
       setShowKeyConfig(false);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to save API key:', err);
-      setKeySavedMessage('Failed to save API key.');
+      setKeySavedMessage(err?.response?.data?.detail || 'Failed to save API key.');
       setTimeout(() => setKeySavedMessage(''), 3500);
     } finally {
       setIsSavingKey(false);
     }
   };
 
-  const handleCopyMermaid = () => {
+  const handleCopyMermaid = async () => {
     if (response?.sequence_diagram) {
-      navigator.clipboard.writeText(response.sequence_diagram);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const ok = await copyToClipboard(response.sequence_diagram);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     }
   };
 
@@ -164,10 +197,14 @@ export const ArchitectAIModal: React.FC<ArchitectAIModalProps> = ({
                 <select
                   value={selectedProvider}
                   onChange={(e) => {
-                    setSelectedProvider(e.target.value);
-                    if (e.target.value === 'nvidia') {
-                      setSelectedModel('deepseek-ai/deepseek-v4-flash');
-                    }
+                    const nextProvider = e.target.value;
+                    setSelectedProvider(nextProvider);
+                    const nextDefault = aiStatus.providers?.[nextProvider]?.default_model || '';
+                    setSelectedModel(
+                      nextProvider === 'nvidia'
+                        ? nextDefault || 'deepseek-ai/deepseek-v4-flash'
+                        : nextDefault
+                    );
                   }}
                   className="bg-transparent text-xs text-slate-200 focus:outline-none cursor-pointer"
                 >
@@ -329,6 +366,12 @@ export const ArchitectAIModal: React.FC<ArchitectAIModalProps> = ({
               <span>Analyze</span>
             </button>
           </form>
+
+          {errorMsg && (
+            <div className="p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-lg text-rose-300 text-xs font-mono">
+              {errorMsg}
+            </div>
+          )}
 
           {/* Suggested Question Prompt Pills */}
           {suggestedQuestions.length > 0 && (
