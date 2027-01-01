@@ -193,14 +193,14 @@ class GraphProximityScorer:
 
     def score_candidates(
         self,
-        candidates: dict[int, dict[str, Any]],
+        candidates: dict[Any, dict[str, Any]],
         context_symbol_id: Optional[str] = None,
         context_file_path: Optional[str] = None,
         seed_docs: Optional[list[dict[str, Any]]] = None,
-    ) -> dict[int, tuple[float, Optional[int]]]:
-        """Return ``{doc_id: (graph_score, hop_distance)}`` for every candidate."""
+    ) -> dict[Any, tuple[float, Optional[int]]]:
+        """Return ``{candidate_key: (graph_score, hop_distance)}`` for every candidate."""
         if self.graph_store is None or not candidates:
-            return {doc_id: (0.0, None) for doc_id in candidates}
+            return {cand_key: (0.0, None) for cand_key in candidates}
 
         call_graph = self.graph_store.call_graph
         dep_graph = self.graph_store.dep_graph
@@ -243,7 +243,7 @@ class GraphProximityScorer:
         # Normalized lookup fallback for file paths across Windows/POSIX separators.
         norm_file_dists = {_norm_path(k): (k, v) for k, v in file_dists.items()}
 
-        scored: dict[int, tuple[float, Optional[int]]] = {}
+        scored: dict[Any, tuple[float, Optional[int]]] = {}
         for doc_id, doc in candidates.items():
             sym_id = doc.get("symbol_id")
             fpath = doc.get("file_path") or ""
@@ -596,11 +596,11 @@ def compare_lexical_vs_fusion(
                 if _matches_expected(item, expected_set):
                     if first_rank is None:
                         first_rank = idx
-                    if item.symbol_name in expected_set:
+                    if item.symbol_name and item.symbol_name in expected_set:
                         matched_expected.add(item.symbol_name)
-                    elif item.symbol_id in expected_set:
+                    elif item.symbol_id and item.symbol_id in expected_set:
                         matched_expected.add(item.symbol_id)
-                    elif item.relative_path in expected_set:
+                    elif item.relative_path and item.relative_path in expected_set:
                         matched_expected.add(item.relative_path)
 
             recall = (
