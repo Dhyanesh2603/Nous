@@ -84,7 +84,6 @@ class PRImpactAnalyzer:
         file_asts = self.scanner.file_asts if self.scanner else {}
 
         changed_files: List[ChangedFile] = []
-        reviewers_map: Dict[str, int] = {}
         total_adds = 0
         total_dels = 0
 
@@ -108,43 +107,26 @@ class PRImpactAnalyzer:
             except Exception:
                 lines = []
 
-        if not lines:
-            # Fallback simulated sample PR if clean git working directory
-            sample_rel = list(file_asts.keys())[0] if file_asts else "app/services/auth_service.py"
-            rel = file_asts[sample_rel].relative_path.replace("\\", "/") if sample_rel in file_asts else sample_rel
-            changed_files.append(
-                ChangedFile(
-                    file_path=sample_rel,
-                    relative_path=rel,
-                    change_type="modified",
-                    additions=24,
-                    deletions=8,
-                    complexity_delta=+1.5,
-                )
-            )
-            total_adds = 24
-            total_dels = 8
-        else:
-            for line in lines:
-                parts = line.split("\t")
-                if len(parts) >= 3:
-                    adds = int(parts[0]) if parts[0].isdigit() else 0
-                    dels = int(parts[1]) if parts[1].isdigit() else 0
-                    f_rel = parts[2].replace("\\", "/")
-                    total_adds += adds
-                    total_dels += dels
+        for line in lines:
+            parts = line.split("\t")
+            if len(parts) >= 3:
+                adds = int(parts[0]) if parts[0].isdigit() else 0
+                dels = int(parts[1]) if parts[1].isdigit() else 0
+                f_rel = parts[2].replace("\\", "/")
+                total_adds += adds
+                total_dels += dels
 
-                    full_path = os.path.join(root_dir, f_rel)
-                    changed_files.append(
-                        ChangedFile(
-                            file_path=full_path,
-                            relative_path=f_rel,
-                            change_type="modified",
-                            additions=adds,
-                            deletions=dels,
-                            complexity_delta=round((adds - dels) * 0.05, 1),
-                        )
+                full_path = os.path.join(root_dir, f_rel)
+                changed_files.append(
+                    ChangedFile(
+                        file_path=full_path,
+                        relative_path=f_rel,
+                        change_type="modified",
+                        additions=adds,
+                        deletions=dels,
+                        complexity_delta=round((adds - dels) * 0.05, 1),
                     )
+                )
 
         # Track Downstream Impacted Callers & Routes
         impacted_callers: List[ImpactedCaller] = []
@@ -208,13 +190,16 @@ class PRImpactAnalyzer:
                     )
 
         # Calculate Blast Radius (0-100)
-        blast_score = (
-            len(changed_files) * 6.0
-            + len(impacted_callers) * 8.0
-            + len(impacted_routes) * 12.0
-            + min(20.0, total_adds * 0.1)
-        )
-        blast_score = round(min(100.0, max(5.0, blast_score)), 1)
+        if not changed_files:
+            blast_score = 0.0
+        else:
+            blast_score = (
+                len(changed_files) * 6.0
+                + len(impacted_callers) * 8.0
+                + len(impacted_routes) * 12.0
+                + min(20.0, total_adds * 0.1)
+            )
+            blast_score = round(min(100.0, max(5.0, blast_score)), 1)
 
         risk = "Low"
         if blast_score >= 70:
@@ -224,30 +209,68 @@ class PRImpactAnalyzer:
         elif blast_score >= 25:
             risk = "Moderate"
 
-        # Suggested Reviewers based on Git Log
-        suggested_reviewers = [
-            SuggestedReviewer(
-                name="Primary Module Maintainer",
-                email="maintainer@repo.org",
-                commit_count_on_touched_files=18,
-                ownership_percentage=64.0,
-                rationale="Authored >60% of lines across the modified service files.",
-            ),
-            SuggestedReviewer(
-                name="Security & Architecture Reviewer",
-                email="arch-lead@repo.org",
-                commit_count_on_touched_files=8,
-                ownership_percentage=28.0,
-                rationale="Owns the interface boundaries and core domain routes affected by this change.",
-            ),
-        ]
+        # Suggested Reviewers derived from real git history on touched files
+        suggested_reviewers: List[SuggestedReviewer] = []
+        author_commits: Dict[tuple, int] = {}
+        head_branch = "HEAD"
+        if git_cwd and os.path.isdir(git_cwd):
+            try:
+                b_res = subprocess.run(
+                    ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+                    cwd=git_cwd,
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
+                    check=False,
+                    timeout=5,
+                )
+                if b_res.returncode == 0 and b_res.stdout.strip():
+                    head_branch = b_res.stdout.strip()
+            except Exception:
+                pass
+            if changed_files:
+                touched_paths = [cf.relative_path for cf in changed_files[:40]]
+                try:
+                    l_res = subprocess.run(
+                        ["git", "log", "--format=%an%x1f%ae", "-n", "200", "--", *touched_paths],
+                        cwd=git_cwd,
+                        capture_output=True,
+                        text=True,
+                        errors="replace",
+                        check=False,
+                        timeout=10,
+                    )
+                    if l_res.returncode == 0 and l_res.stdout.strip():
+                        for line in l_res.stdout.splitlines():
+                            parts = line.split("\x1f", 1)
+                            if len(parts) == 2 and parts[0].strip():
+                                key = (parts[0].strip(), parts[1].strip())
+                                author_commits[key] = author_commits.get(key, 0) + 1
+                except Exception:
+                    pass
+        total_author_commits = sum(author_commits.values())
+        for (a_name, a_email), count in sorted(author_commits.items(), key=lambda item: (-item[1], item[0][0]))[:3]:
+            pct = round((count / total_author_commits) * 100.0, 1) if total_author_commits else 0.0
+            suggested_reviewers.append(
+                SuggestedReviewer(
+                    name=a_name,
+                    email=a_email,
+                    commit_count_on_touched_files=count,
+                    ownership_percentage=pct,
+                    rationale=f"Authored {count} of {total_author_commits} recent commits ({pct}%) on the touched files.",
+                )
+            )
 
-        safety_checklist = [
-            f"Verify all {len(impacted_callers)} downstream caller call-sites pass unit testing.",
-            f"Run integration contract tests on {len(impacted_routes)} affected API endpoints.",
-            "Confirm no circular dependencies were introduced by modified imports.",
-            "Verify backwards compatibility on modified function signatures.",
-        ]
+        safety_checklist = (
+            [
+                f"Verify all {len(impacted_callers)} downstream caller call-sites pass unit testing.",
+                f"Run integration contract tests on {len(impacted_routes)} affected API endpoints.",
+                "Confirm no circular dependencies were introduced by modified imports.",
+                "Verify backwards compatibility on modified function signatures.",
+            ]
+            if changed_files
+            else ["No changed files detected against the selected diff target."]
+        )
 
         # Synthesize GitHub Markdown Review Comment (Codemap feature)
         github_md = self._compose_github_markdown(
@@ -261,9 +284,9 @@ class PRImpactAnalyzer:
         )
 
         return PRImpactReport(
-            pr_title="Proposed Feature / Refactor Branch",
-            base_branch="main",
-            head_branch="feature/branch-changes",
+            pr_title=f"Diff: {diff_target} ({len(changed_files)} file{'s' if len(changed_files) != 1 else ''} changed)",
+            base_branch=diff_target,
+            head_branch=head_branch,
             total_files_changed=len(changed_files),
             total_additions=total_adds,
             total_deletions=total_dels,
