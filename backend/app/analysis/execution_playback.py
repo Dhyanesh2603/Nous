@@ -103,81 +103,14 @@ class ExecutionPlaybackEngine:
                         break
 
         if not target_sym:
-            # Fallback mock trace
             return ExecutionPlaybackTrace(
-                entry_point_name="authenticate_user()",
-                entry_file="services/auth_service.py",
-                total_steps=5,
-                max_call_depth=3,
-                total_db_operations=1,
-                total_external_calls=1,
-                steps=[
-                    ExecutionStep(
-                        step_number=1,
-                        call_depth=1,
-                        symbol_name="authenticate_user()",
-                        symbol_kind="function",
-                        file_path="services/auth_service.py",
-                        relative_path="services/auth_service.py",
-                        line_number=15,
-                        action_type="function_entry",
-                        state_payload={"credentials": {"username": "admin"}},
-                        expression_snippet="def authenticate_user(credentials):",
-                        explanation="Inbound entry execution triggered with user authentication credentials payload.",
-                    ),
-                    ExecutionStep(
-                        step_number=2,
-                        call_depth=2,
-                        symbol_name="validate_token()",
-                        symbol_kind="method",
-                        file_path="services/token_service.py",
-                        relative_path="services/token_service.py",
-                        line_number=32,
-                        action_type="parameter_evaluation",
-                        state_payload={"token_valid": True, "claims": {"role": "admin"}},
-                        expression_snippet="token_service.validate(token)",
-                        explanation="Validated Bearer JWT signature and decoded expiration claims.",
-                    ),
-                    ExecutionStep(
-                        step_number=3,
-                        call_depth=3,
-                        symbol_name="get_user_by_id()",
-                        symbol_kind="function",
-                        file_path="db/repositories/user_repo.py",
-                        relative_path="db/repositories/user_repo.py",
-                        line_number=45,
-                        action_type="db_query",
-                        state_payload={"sql": "SELECT * FROM users WHERE id = :id", "record_found": True},
-                        expression_snippet="db.users.find_one({ id })",
-                        explanation="Queried persistence database layer for active user profile record.",
-                    ),
-                    ExecutionStep(
-                        step_number=4,
-                        call_depth=2,
-                        symbol_name="issue_session()",
-                        symbol_kind="function",
-                        file_path="services/session_service.py",
-                        relative_path="services/session_service.py",
-                        line_number=22,
-                        action_type="branch_condition",
-                        state_payload={"session_active": True},
-                        expression_snippet="if user.is_active: issue_session(user)",
-                        explanation="Evaluated conditional guard clause and initialized active session context.",
-                    ),
-                    ExecutionStep(
-                        step_number=5,
-                        call_depth=1,
-                        symbol_name="authenticate_user()",
-                        symbol_kind="function",
-                        file_path="services/auth_service.py",
-                        relative_path="services/auth_service.py",
-                        line_number=50,
-                        action_type="return_value",
-                        state_payload={"status": 200, "authenticated": True},
-                        expression_snippet="return AuthResult(success=True)",
-                        explanation="Returned final authenticated session payload to client.",
-                    ),
-                ],
+                entry_point_name=entry_id_or_name,
+                entry_file="",
+                total_steps=0,
+                max_call_depth=0,
+                total_db_operations=0,
+                total_external_calls=0,
+                steps=[],
             )
 
         rel = (
@@ -208,14 +141,17 @@ class ExecutionPlaybackEngine:
         # Step 2: Callee Outgoing Traces
         out_edges = (
             list(self.scanner.graph_store.call_graph.out_edges(target_sym.id))
-            if self.scanner and self.scanner.graph_store
+            if self.scanner and self.scanner.graph_store and self.scanner.graph_store.call_graph.has_node(target_sym.id)
             else []
         )
+        call_builder = getattr(getattr(self.scanner, "graph_store", None), "call_builder", None)
         db_count = 0
         ext_count = 0
 
         for u, v in out_edges[:5]:
-            callee = self.scanner.graph_store.call_builder.symbols_by_id.get(v)
+            if not call_builder:
+                break
+            callee = call_builder.symbols_by_id.get(v)
             if not callee:
                 continue
             c_rel = (
