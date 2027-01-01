@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { PRImpactReport } from '../../types';
 import { fetchPRImpactReport } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface PRImpactModalProps {
   isOpen: boolean;
@@ -234,11 +235,13 @@ export const PRImpactModal: React.FC<PRImpactModalProps> = ({
                       Automated GitHub PR Review Comment (Ready to Paste)
                     </span>
                     <button
-                      onClick={() => {
+                      onClick={async () => {
                         if (report.github_markdown_review) {
-                          navigator.clipboard.writeText(report.github_markdown_review);
-                          setCopied(true);
-                          setTimeout(() => setCopied(false), 2000);
+                          const ok = await copyToClipboard(report.github_markdown_review);
+                          if (ok) {
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 2000);
+                          }
                         }
                       }}
                       className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-mono font-medium flex items-center gap-1.5 transition"

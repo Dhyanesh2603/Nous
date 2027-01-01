@@ -17,6 +17,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { generateBlueprintFixPrompt } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface ArchitectureVerificationDialogProps {
   isOpen: boolean;
@@ -81,11 +82,13 @@ export const ArchitectureVerificationDialog: React.FC<ArchitectureVerificationDi
     }
   };
 
-  const handleCopyPrompt = () => {
+  const handleCopyPrompt = async () => {
     if (!fixPromptData?.prompt) return;
-    navigator.clipboard.writeText(fixPromptData.prompt);
-    setCopiedPrompt(true);
-    setTimeout(() => setCopiedPrompt(false), 2000);
+    const ok = await copyToClipboard(fixPromptData.prompt);
+    if (ok) {
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 2000);
+    }
   };
 
   const allowedCount = editedBlueprint.rules.filter((r) => r.is_allowed).length;

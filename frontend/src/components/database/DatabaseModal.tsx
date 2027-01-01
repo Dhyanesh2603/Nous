@@ -8,6 +8,7 @@ import {
   Check,
 } from 'lucide-react';
 import { fetchDatabaseSchema } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 import type { DatabaseSchemaReport, TableDefinition } from '../../types';
 
 interface DatabaseModalProps {
@@ -46,11 +47,13 @@ export const DatabaseModal: React.FC<DatabaseModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleCopyErd = () => {
+  const handleCopyErd = async () => {
     if (report?.mermaid_erd) {
-      navigator.clipboard.writeText(report.mermaid_erd);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const ok = await copyToClipboard(report.mermaid_erd);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     }
   };
 

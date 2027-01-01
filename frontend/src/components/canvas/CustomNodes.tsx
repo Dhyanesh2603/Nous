@@ -32,10 +32,10 @@ export const ModuleNode: React.FC<NodeProps> = memo(({ data, selected }) => {
         boxShadow: selected ? '0 0 0 2px var(--accent-primary-soft)' : undefined,
       }}
     >
-      <Handle type="target" position={Position.Top} className="handle-dot" />
-      <Handle type="source" position={Position.Bottom} className="handle-dot" />
-      <Handle type="target" position={Position.Left} className="handle-dot" />
-      <Handle type="source" position={Position.Right} className="handle-dot" />
+      <Handle id="target-top" type="target" position={Position.Top} className="handle-dot" />
+      <Handle id="source-bottom" type="source" position={Position.Bottom} className="handle-dot" />
+      <Handle id="target-left" type="target" position={Position.Left} className="handle-dot" />
+      <Handle id="source-right" type="source" position={Position.Right} className="handle-dot" />
 
       <div
         style={{ borderColor: 'var(--border-subtle)' }}
@@ -137,10 +137,10 @@ export const FileNode: React.FC<NodeProps> = memo(({ data, selected }) => {
         boxShadow: selected ? '0 0 0 2px var(--accent-primary-soft)' : undefined,
       }}
     >
-      <Handle type="target" position={Position.Top} className="handle-dot" />
-      <Handle type="source" position={Position.Bottom} className="handle-dot" />
-      <Handle type="target" position={Position.Left} className="handle-dot" />
-      <Handle type="source" position={Position.Right} className="handle-dot" />
+      <Handle id="target-top" type="target" position={Position.Top} className="handle-dot" />
+      <Handle id="source-bottom" type="source" position={Position.Bottom} className="handle-dot" />
+      <Handle id="target-left" type="target" position={Position.Left} className="handle-dot" />
+      <Handle id="source-right" type="source" position={Position.Right} className="handle-dot" />
 
       <div className="flex items-center justify-between gap-2 pb-2">
         <div className="flex items-center gap-2 truncate">
@@ -247,10 +247,10 @@ export const SymbolNode: React.FC<NodeProps> = memo(({ data, selected }) => {
         boxShadow: selected ? '0 0 0 2px var(--accent-primary-soft)' : undefined,
       }}
     >
-      <Handle type="target" position={Position.Top} className="handle-dot" />
-      <Handle type="source" position={Position.Bottom} className="handle-dot" />
-      <Handle type="target" position={Position.Left} className="handle-dot" />
-      <Handle type="source" position={Position.Right} className="handle-dot" />
+      <Handle id="target-top" type="target" position={Position.Top} className="handle-dot" />
+      <Handle id="source-bottom" type="source" position={Position.Bottom} className="handle-dot" />
+      <Handle id="target-left" type="target" position={Position.Left} className="handle-dot" />
+      <Handle id="source-right" type="source" position={Position.Right} className="handle-dot" />
 
       <div className="flex items-center justify-between gap-2 pb-1.5">
         <div className="flex items-center gap-1.5 truncate">

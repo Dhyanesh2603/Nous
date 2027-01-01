@@ -25,6 +25,7 @@ import {
   fetchSynthesizedArchitecture,
   generateDriftFixPrompt,
 } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 import { CommitDriftEvolutionGraph } from './CommitDriftEvolutionGraph';
 import { ExpectedVsActualDiagram } from './ExpectedVsActualDiagram';
 import { ArchitectureVerificationDialog } from './ArchitectureVerificationDialog';
@@ -444,10 +445,12 @@ export const ArchitectureDriftModal: React.FC<ArchitectureDriftModalProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(activeFixPrompt.prompt);
-                        setCopiedPrompt(true);
-                        setTimeout(() => setCopiedPrompt(false), 2000);
+                      onClick={async () => {
+                        const ok = await copyToClipboard(activeFixPrompt.prompt);
+                        if (ok) {
+                          setCopiedPrompt(true);
+                          setTimeout(() => setCopiedPrompt(false), 2000);
+                        }
                       }}
                       className="px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-mono flex items-center gap-1.5 transition"
                     >

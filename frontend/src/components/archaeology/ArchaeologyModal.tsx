@@ -41,12 +41,41 @@ export const ArchaeologyModal: React.FC<ArchaeologyModalProps> = ({
   const [legacyFlags, setLegacyFlags] = useState<LegacyFlagItem[]>([]);
   const [flagSeverityFilter, setFlagSeverityFilter] = useState<string>('all');
 
+  const investigateReqIdRef = React.useRef(0);
+
   useEffect(() => {
-    if (isOpen) {
-      loadFiles();
-      loadAllFlags();
+    if (!isOpen) return;
+    let cancelled = false;
+    const requestedFile = initialFile || '';
+    if (requestedFile) {
+      setSelectedFile(requestedFile);
     }
-  }, [isOpen]);
+
+    fetchArchaeologyFiles()
+      .then((res) => {
+        if (cancelled) return;
+        const list = res?.files || [];
+        setFiles(list);
+        if (!requestedFile && !selectedFile && list.length > 0) {
+          setSelectedFile(list[0]);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) console.error('Failed to load archaeology files:', err);
+      });
+
+    fetchLegacyFlags()
+      .then((flags) => {
+        if (!cancelled) setLegacyFlags(flags || []);
+      })
+      .catch((err) => {
+        if (!cancelled) console.error('Failed to load legacy flags:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, initialFile]);
 
   useEffect(() => {
     if (isOpen && selectedFile) {
@@ -54,38 +83,23 @@ export const ArchaeologyModal: React.FC<ArchaeologyModalProps> = ({
     }
   }, [isOpen, selectedFile]);
 
-  const loadFiles = async () => {
-    try {
-      const res = await fetchArchaeologyFiles();
-      if (res && res.files && res.files.length > 0) {
-        setFiles(res.files);
-        if (!selectedFile) {
-          setSelectedFile(res.files[0]);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to load archaeology files:', err);
-    }
-  };
-
   const loadInvestigation = async (filePath: string) => {
+    const reqId = ++investigateReqIdRef.current;
     setLoading(true);
     try {
       const data = await fetchArchaeology(filePath);
-      setArchaeologyData(data);
+      if (reqId === investigateReqIdRef.current) {
+        setArchaeologyData(data);
+      }
     } catch (err) {
-      console.error('Failed to load code archaeology:', err);
+      if (reqId === investigateReqIdRef.current) {
+        console.error('Failed to load code archaeology:', err);
+        setArchaeologyData(null);
+      }
     } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadAllFlags = async () => {
-    try {
-      const flags = await fetchLegacyFlags();
-      setLegacyFlags(flags || []);
-    } catch (err) {
-      console.error('Failed to load legacy flags:', err);
+      if (reqId === investigateReqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
