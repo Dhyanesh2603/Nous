@@ -38,6 +38,8 @@ def _l2_normalize(arr: np.ndarray) -> np.ndarray:
     """Return L2-normalized contiguous float32 array (1D or 2D)."""
     vec = np.asarray(arr, dtype=np.float32)
     if vec.ndim == 1:
+        if vec.size and not np.all(np.isfinite(vec)):
+            vec = np.nan_to_num(vec, nan=0.0, posinf=0.0, neginf=0.0)
         norm = float(np.linalg.norm(vec))
         if norm > 1e-12:
             vec = vec / norm
@@ -45,6 +47,8 @@ def _l2_normalize(arr: np.ndarray) -> np.ndarray:
     if vec.ndim == 2:
         if vec.shape[0] == 0:
             return np.ascontiguousarray(vec, dtype=np.float32)
+        if not np.all(np.isfinite(vec)):
+            vec = np.nan_to_num(vec, nan=0.0, posinf=0.0, neginf=0.0)
         norms = np.linalg.norm(vec, axis=1, keepdims=True)
         safe_norms = np.where(norms > 1e-12, norms, 1.0)
         return np.ascontiguousarray(vec / safe_norms, dtype=np.float32)
@@ -136,6 +140,8 @@ class FastEmbedProvider(EmbeddingProvider):
         model = self._get_model()
         if hasattr(model, "query_embed"):
             raw = list(model.query_embed(text))
+            if not raw:
+                raise RuntimeError("Embedding model returned empty response for query")
             arr = np.asarray(raw[0], dtype=np.float32)
             self._dim = int(arr.shape[0])
             return _l2_normalize(arr)
@@ -220,6 +226,8 @@ class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
 
     def embed_query(self, text: str) -> np.ndarray:
         vecs = self._request_batch([text], input_type="query")
+        if not vecs:
+            raise RuntimeError("Embedding API returned empty response for query")
         arr = np.asarray(vecs[0], dtype=np.float32)
         self._dim = int(arr.shape[0])
         return _l2_normalize(arr)
@@ -312,14 +320,19 @@ def get_embedding_provider(provider: str = "auto", **kwargs: Any) -> EmbeddingPr
             if os.environ.get("NVIDIA_API_KEY") and not kwargs.get("base_url")
             else "https://api.openai.com/v1"
         )
+        resolved_base = (
+            kwargs.get("base_url")
+            or os.environ.get("EMBEDDING_BASE_URL")
+            or default_base
+        )
         default_model = (
             "nvidia/nv-embedqa-e5-v5"
-            if "nvidia.com" in (kwargs.get("base_url") or default_base).lower()
+            if "nvidia.com" in resolved_base.lower()
             else "text-embedding-3-small"
         )
         return OpenAICompatibleEmbeddingProvider(
             api_key=api_key,
-            base_url=kwargs.get("base_url") or os.environ.get("EMBEDDING_BASE_URL") or default_base,
+            base_url=resolved_base,
             model=kwargs.get("model")
             or kwargs.get("model_name")
             or os.environ.get("EMBEDDING_MODEL")
