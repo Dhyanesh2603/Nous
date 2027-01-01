@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shlex
 import sys
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.mcp_server import MCP_PROTOCOL_VERSION, SERVER_INFO, NousMCPToolbox
@@ -53,16 +54,19 @@ def mcp_json_rpc(payload: dict[str, Any]):
 @router.post("/call")
 def call_mcp_tool(request: MCPToolCallRequest):
     server = _get_server()
+    known_tools = {t["name"] for t in server.list_tools()}
+    if request.name not in known_tools:
+        raise HTTPException(status_code=404, detail=f"Unknown MCP tool: {request.name}")
     try:
         return server.call_tool(request.name, request.arguments)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-    except Exception as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"MCP tool '{request.name}' failed: {exc}")
 
 
 @router.get("/config")
-def get_mcp_client_configs(repo_path: Optional[str] = None):
+def get_mcp_client_configs(request: Request, repo_path: Optional[str] = None):
     """Generate ready-to-paste MCP client configs for Claude Code, Cursor, VS Code, and Gemini CLI."""
     active_repo = (
         repo_path
@@ -77,20 +81,23 @@ def get_mcp_client_configs(repo_path: Optional[str] = None):
         "env": {"PYTHONPATH": backend_dir},
     }
 
+    http_rpc_url = f"{str(request.base_url).rstrip('/')}/api/mcp/rpc"
+    cli_command = (
+        f"claude mcp add nous -e PYTHONPATH={shlex.quote(backend_dir)} -- "
+        f"{shlex.quote(python_exe)} -m app.mcp_server --repo {shlex.quote(active_repo)}"
+    )
+
     return {
         "protocol_version": MCP_PROTOCOL_VERSION,
         "server_info": SERVER_INFO,
         "active_repo": active_repo,
-        "http_rpc_url": "http://127.0.0.1:8000/api/mcp/rpc",
+        "http_rpc_url": http_rpc_url,
         "clients": {
             "claude_code": {
                 "label": "Claude Code",
                 "file_hint": ".mcp.json (project root) or ~/.claude.json",
                 "config": {"mcpServers": {"nous": stdio_entry}},
-                "cli_command": (
-                    f'claude mcp add nous -e PYTHONPATH="{backend_dir}" -- '
-                    f'"{python_exe}" -m app.mcp_server --repo "{active_repo}"'
-                ),
+                "cli_command": cli_command,
             },
             "cursor": {
                 "label": "Cursor",
