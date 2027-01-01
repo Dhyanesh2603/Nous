@@ -38,11 +38,12 @@ def get_git_head(root_dir: str | Path) -> Optional[str]:
             capture_output=True,
             text=True,
             check=False,
+            timeout=5,
         )
         if proc.returncode == 0:
             commit = proc.stdout.strip()
             return commit or None
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return None
     return None
 
@@ -56,9 +57,10 @@ def _is_git_commit_valid(root_dir: Path, commit: str) -> bool:
             capture_output=True,
             text=True,
             check=False,
+            timeout=5,
         )
         return proc.returncode == 0
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return False
 
 
@@ -191,15 +193,19 @@ class ChangeDetector:
 
         # Resolve git subdirectory prefix so paths emitted relative to git root
         # are mapped accurately back to `root`.
-        prefix_proc = subprocess.run(
-            ["git", "rev-parse", "--show-prefix"],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
+        try:
+            prefix_proc = subprocess.run(
+                ["git", "rev-parse", "--show-prefix"],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+                timeout=5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return self.detect_fs(root, manifest)
         git_prefix = (prefix_proc.stdout.strip().replace("\\", "/") if prefix_proc.returncode == 0 else "")
         if git_prefix and not git_prefix.endswith("/"):
             git_prefix += "/"
@@ -216,23 +222,27 @@ class ChangeDetector:
 
         # 1. Committed changes between last_indexed_commit and HEAD.
         if manifest.last_indexed_commit != head_commit:
-            diff_proc = subprocess.run(
-                [
-                    "git",
-                    "diff",
-                    "--name-status",
-                    "--no-renames",
-                    "-z",
-                    manifest.last_indexed_commit,
-                    head_commit,
-                ],
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                check=False,
-            )
+            try:
+                diff_proc = subprocess.run(
+                    [
+                        "git",
+                        "diff",
+                        "--name-status",
+                        "--no-renames",
+                        "-z",
+                        manifest.last_indexed_commit,
+                        head_commit,
+                    ],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    check=False,
+                    timeout=15,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                return self.detect_fs(root, manifest)
             if diff_proc.returncode != 0:
                 return self.detect_fs(root, manifest)
             tokens = [t for t in diff_proc.stdout.split("\0") if t]
@@ -246,15 +256,19 @@ class ChangeDetector:
                 idx += 2
 
         # 2. Working-tree & untracked changes via git status --porcelain -uall -z.
-        status_proc = subprocess.run(
-            ["git", "status", "--porcelain", "-uall", "-z"],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
+        try:
+            status_proc = subprocess.run(
+                ["git", "status", "--porcelain", "-uall", "-z"],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+                timeout=15,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return self.detect_fs(root, manifest)
         if status_proc.returncode != 0:
             return self.detect_fs(root, manifest)
 
