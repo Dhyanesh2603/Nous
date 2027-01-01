@@ -10,6 +10,8 @@ router = APIRouter(prefix="/api/archaeology", tags=["Code Archaeology"])
 
 
 def _resolve_repo_file(raw_path: str) -> str:
+    if not app_state.scanner:
+        raise HTTPException(status_code=400, detail="No active repository loaded in scanner")
     root_resolved = Path(app_state.scanner.root_dir).resolve()
     candidate = Path(raw_path) if os.path.isabs(raw_path) else (root_resolved / raw_path)
     try:
@@ -63,12 +65,16 @@ def get_legacy_flags(
         raise HTTPException(status_code=400, detail="No active repository loaded in scanner")
 
     detector = LegacyFlagDetector()
+    scan_root = app_state.scanner.base_dir if app_state.scanner.is_single_file else app_state.scanner.root_dir
     if file_path:
         safe_path = _resolve_repo_file(file_path)
-        return detector.scan_file(safe_path, repo_root=app_state.scanner.root_dir)
+        return detector.scan_file(safe_path, repo_root=scan_root)
     
-    file_paths = [os.path.join(app_state.scanner.root_dir, rel) for rel in app_state.scanner.file_asts.keys()]
-    return detector.scan_repo(app_state.scanner.root_dir, file_list=file_paths)
+    file_paths = [
+        k if os.path.isabs(k) else os.path.join(scan_root, k)
+        for k in app_state.scanner.file_asts.keys()
+    ]
+    return detector.scan_repo(scan_root, file_list=file_paths)
 
 
 @router.get("/files")
