@@ -22,6 +22,7 @@ import {
   ShieldAlert,
   Compass,
   ArrowRight,
+  ArrowLeft,
   Trash2,
 } from 'lucide-react';
 import type { NousTheme } from '../../hooks/useTheme';
@@ -84,6 +85,8 @@ interface AppShellProps {
   onOpenSwitchRepo: () => void;
   onOpenExport: () => void;
   onOpenArchitectAI: () => void;
+  canGoBack?: boolean;
+  onGoBack?: () => void;
   isWatching?: boolean;
   onToggleWatch?: () => void;
   theme: NousTheme;
@@ -94,15 +97,16 @@ interface AppShellProps {
 const DOCK_ITEMS: Array<{
   id: WorkspaceId;
   label: string;
+  shortcut: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'pulse', label: 'Overview', icon: Activity },
-  { id: 'graph', label: 'Graph', icon: Network },
-  { id: 'context', label: 'Context', icon: Layers },
-  { id: 'memory', label: 'Memory', icon: Bookmark },
-  { id: 'analysts', label: 'Analysts', icon: ShieldCheck },
-  { id: 'agents', label: 'MCP', icon: Plug },
-  { id: 'tools', label: 'All Tools', icon: Grid },
+  { id: 'pulse', label: 'Overview', shortcut: 'Alt+1', icon: Activity },
+  { id: 'graph', label: 'Graph', shortcut: 'Alt+2', icon: Network },
+  { id: 'context', label: 'Context', shortcut: 'Alt+3', icon: Layers },
+  { id: 'memory', label: 'Memory', shortcut: 'Alt+4', icon: Bookmark },
+  { id: 'analysts', label: 'Analysts', shortcut: 'Alt+5', icon: ShieldCheck },
+  { id: 'agents', label: 'MCP', shortcut: 'Alt+6', icon: Plug },
+  { id: 'tools', label: 'All Tools', shortcut: 'Alt+7', icon: Grid },
 ];
 
 const QUICK_POPOVER_TOOLS: Array<{
@@ -130,6 +134,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenSwitchRepo,
   onOpenExport,
   onOpenArchitectAI,
+  canGoBack = false,
+  onGoBack,
   isWatching = false,
   onToggleWatch,
   theme,
@@ -177,8 +183,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         }}
         className="h-[52px] border-b px-4 flex items-center justify-between gap-3 shrink-0 z-30"
       >
-        {/* Left: Brand + Active Repo Pill */}
-        <div className="flex items-center gap-3 min-w-0">
+        {/* Left: Brand + Back + Active Repo Pill */}
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => onSelectWorkspace('pulse')}
@@ -195,6 +201,24 @@ export const AppShell: React.FC<AppShellProps> = ({
             </span>
             <span className="text-sm font-bold tracking-tight">Nous</span>
           </button>
+
+          {onGoBack && (
+            <button
+              type="button"
+              onClick={onGoBack}
+              disabled={!canGoBack}
+              title="Back to previous workspace (Alt+Left)"
+              aria-label="Back to previous workspace"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: canGoBack ? 'var(--text-primary)' : 'var(--text-muted)',
+              }}
+              className="p-1.5 rounded-md border transition-colors hover:border-[var(--border-strong)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <button
             type="button"
@@ -246,6 +270,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             <button
               type="button"
               onClick={() => setToolsOpen((v) => !v)}
+              aria-expanded={toolsOpen}
+              aria-haspopup="menu"
               style={{
                 background: toolsOpen ? 'var(--cta-bg)' : 'var(--bg-surface)',
                 borderColor: toolsOpen ? 'var(--accent-primary)' : 'var(--border-default)',
@@ -413,6 +439,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
+                title={`${item.label} (${item.shortcut})`}
                 onClick={() => onSelectWorkspace(item.id)}
                 style={{
                   background: active ? 'var(--cta-bg)' : 'transparent',
