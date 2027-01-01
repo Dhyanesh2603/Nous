@@ -57,8 +57,9 @@ class ApiLifecycleAnalyzer:
             db_models = []
             auth_required = False
 
-            if self.scanner.call_builder:
-                for edge in self.scanner.call_builder.edges:
+            call_builder = getattr(getattr(self.scanner, "graph_store", None), "call_builder", None)
+            if call_builder:
+                for edge in call_builder.edges:
                     if edge.caller_name == handler_sym or edge.caller_id == route.handler_symbol_id:
                         callee = edge.callee_name
                         if "service" in callee.lower() or "manager" in callee.lower():

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from typing import Optional, Dict, Any
 
 from app.state import app_state
@@ -21,7 +21,7 @@ class FixPromptRequest(BaseModel):
 
 
 @router.get("/architecture-drift", response_model=ArchitectureDriftReport)
-def get_architecture_drift(max_samples: int = 12):
+def get_architecture_drift(max_samples: int = Query(12, ge=1, le=100)):
     """Reconstructs architectural drift, modularity trends, and coupling growth across Git history."""
     if not app_state.scanner:
         raise HTTPException(status_code=400, detail="No repository currently loaded")
@@ -64,11 +64,15 @@ def generate_drift_fix_prompt(req: FixPromptRequest):
         return checker.generate_blueprint_fix_prompt(req.blueprint)
 
     if req.violation_id:
-        report = checker.check()
-        for v in report.violations:
-            if v.id == req.violation_id:
-                prompt = checker.generate_fix_prompt(v)
-                return {"prompt": prompt, "violation": v}
+        violation = None
+        if hasattr(checker, "find_violation"):
+            violation = checker.find_violation(req.violation_id)
+        else:
+            report = checker.check()
+            violation = next((v for v in report.violations if v.id == req.violation_id), None)
+        if violation is not None:
+            prompt = checker.generate_fix_prompt(violation)
+            return {"prompt": prompt, "violation": violation}
         raise HTTPException(status_code=404, detail="Violation ID not found")
 
     raise HTTPException(status_code=400, detail="Either violation_id or blueprint must be provided")

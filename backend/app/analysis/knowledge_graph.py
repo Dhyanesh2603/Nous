@@ -66,17 +66,21 @@ class KnowledgeGraphEngine:
         file_asts = self.scanner.file_asts
 
         # 1. Module Nodes
+        file_to_mod_node: Dict[str, str] = {}
         if self.scanner.graph_store and self.scanner.graph_store.modules:
             for m_id, cluster in self.scanner.graph_store.modules.items():
+                mod_node_id = f"mod_{m_id}"
                 nodes.append(
                     KnowledgeNode(
-                        id=f"mod_{m_id}",
+                        id=mod_node_id,
                         label=cluster.name,
                         entity_type="module",
                         metadata={"relative_dir": cluster.relative_dir, "file_count": len(cluster.file_paths)},
                     )
                 )
                 counts["module"] += 1
+                for fp in cluster.file_paths:
+                    file_to_mod_node[fp] = mod_node_id
 
         # 2. File Nodes & Module-File Edges
         for idx, (f_path, ast) in enumerate(file_asts.items()):
@@ -95,12 +99,12 @@ class KnowledgeGraphEngine:
             )
             counts["file"] += 1
 
-            mod_dir = os.path.dirname(rel)
-            if mod_dir:
+            mod_node_id = file_to_mod_node.get(f_path)
+            if mod_node_id:
                 edges.append(
                     KnowledgeEdge(
                         id=f"e_mod_file_{idx}",
-                        source=f"mod_{mod_dir}",
+                        source=mod_node_id,
                         target=f_node_id,
                         relation_type="contains",
                         label="contains",
@@ -170,7 +174,7 @@ class KnowledgeGraphEngine:
                     KnowledgeEdge(
                         id=f"e_route_{r_id}",
                         source=r_id,
-                        target=f"sym_{r.handler_name}",
+                        target=f"sym_{r.handler_symbol_id}",
                         relation_type="routes_to",
                         label="routes_to",
                     )
@@ -181,11 +185,11 @@ class KnowledgeGraphEngine:
             try:
                 db_rep = self.scanner.database_analyzer.analyze()
                 for t in getattr(db_rep, "tables", [])[:8]:
-                    t_id = f"tbl_{t.table_name}"
+                    t_id = f"tbl_{t.name}"
                     nodes.append(
                         KnowledgeNode(
                             id=t_id,
-                            label=f"Table: {t.table_name}",
+                            label=f"Table: {t.name}",
                             entity_type="table",
                             metadata={"columns": len(t.columns)},
                         )

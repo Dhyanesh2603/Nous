@@ -6,11 +6,20 @@ from app.state import app_state
 from app.analysis.metrics import ArchitectureMetricsResponse
 from app.analysis.git_analytics import GitChurnReport
 from app.analysis.clone_detector import CloneReport
-from app.analysis.rules_engine import RuleEvaluationReport, ArchitectureRule
+from app.analysis.rules_engine import BUILTIN_PRESETS, RuleEvaluationReport, ArchitectureRule
 from app.graph.sequence_generator import SequenceDiagramResponse
 from app.analysis.pattern_detector import ArchitecturalSummary
 
 router = APIRouter(prefix="/api/analysis", tags=["Analysis"])
+
+
+def _validate_preset(preset: Optional[str]) -> Optional[str]:
+    if preset is not None and preset not in BUILTIN_PRESETS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown preset '{preset}'. Valid presets: {sorted(BUILTIN_PRESETS.keys())}",
+        )
+    return preset
 
 
 class EvaluateRulesRequest(BaseModel):
@@ -64,19 +73,21 @@ def get_code_clones():
 def get_architecture_rules(preset: Optional[str] = Query("clean_architecture")):
     if not app_state.scanner:
         raise HTTPException(status_code=400, detail="No repository loaded.")
+    _validate_preset(preset)
     return app_state.scanner.rules_engine.evaluate_rules(preset=preset)
 
 
 @router.post("/rules/evaluate", response_model=RuleEvaluationReport)
-def evaluate_custom_rules(req: Union[EvaluateRulesRequest, List[ArchitectureRule]] = None):
+def evaluate_custom_rules(req: Optional[Union[EvaluateRulesRequest, List[ArchitectureRule]]] = None):
     if not app_state.scanner:
         raise HTTPException(status_code=400, detail="No repository loaded.")
-    
+
     if req is None:
         return app_state.scanner.rules_engine.evaluate_rules()
     elif isinstance(req, list):
         return app_state.scanner.rules_engine.evaluate_rules(custom_rules=req)
     else:
+        _validate_preset(req.preset)
         return app_state.scanner.rules_engine.evaluate_rules(
             custom_rules=req.custom_rules, preset=req.preset
         )

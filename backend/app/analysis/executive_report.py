@@ -80,9 +80,12 @@ class ExecutiveReportEngine:
             )
 
         # 1. Health & Architecture Score
+        import logging
+        logger = logging.getLogger(__name__)
+        root_dir = self.scanner.root_dir or "."
         try:
             health_engine = HealthScorecardCalculator(
-                root_dir=self.scanner.root_dir or ".",
+                root_dir=root_dir,
                 scanner=self.scanner,
             )
             health_data = health_engine.calculate()
@@ -90,35 +93,45 @@ class ExecutiveReportEngine:
             arch_score = health_data.radar.architecture_score
             sec_score = health_data.radar.security_score
             maint_score = health_data.radar.maintainability_score
-        except Exception:
-            overall_score, arch_score, sec_score, maint_score = 85, 88, 90, 80
+        except Exception as exc:
+            logger.exception("ExecutiveReportEngine health scorecard failed: %s", exc)
+            overall_score, arch_score, sec_score, maint_score = 0, 0, 0, 0
 
         # 2. Dependency & Circular Cycles
+        cycles_count = (
+            len(self.scanner.graph_store.cycles)
+            if getattr(self.scanner, "graph_store", None)
+            else 0
+        )
         try:
-            dep_engine = DependencyAnalyzer(self.scanner)
+            dep_engine = DependencyAnalyzer(root_dir)
             dep_report = dep_engine.analyze()
-            cycles_count = len(dep_report.cycles)
             total_deps = dep_report.total_dependencies
-        except Exception:
-            cycles_count = 0
+        except Exception as exc:
+            logger.exception("ExecutiveReportEngine dependency analysis failed: %s", exc)
             total_deps = 0
 
         # 3. Security Findings
         try:
-            sec_engine = SecurityScanner(self.scanner)
+            sec_engine = SecurityScanner(root_dir)
             sec_report = sec_engine.scan()
             sec_findings_count = len(sec_report.vulnerabilities)
             sec_vulns = sec_report.vulnerabilities
-        except Exception:
+        except Exception as exc:
+            logger.exception("ExecutiveReportEngine security scan failed: %s", exc)
             sec_findings_count = 0
             sec_vulns = []
 
         # 4. Dead Code
         try:
-            dead_engine = DeadCodeDetector(self.scanner)
-            dead_report = dead_engine.detect()
-            dead_count = dead_report.total_dead_symbols
-        except Exception:
+            dead_engine = DeadCodeDetector(
+                self.scanner.graph_store,
+                getattr(self.scanner, "fact_store", None),
+            )
+            dead_report = dead_engine.analyze()
+            dead_count = dead_report.total_dead_items
+        except Exception as exc:
+            logger.exception("ExecutiveReportEngine dead code detection failed: %s", exc)
             dead_count = 0
 
         # 5. Clones
@@ -126,15 +139,17 @@ class ExecutiveReportEngine:
             clone_engine = CodeCloneDetector(self.scanner.graph_store)
             clone_report = clone_engine.detect_clones()
             clones_count = len(clone_report.clone_groups)
-        except Exception:
+        except Exception as exc:
+            logger.exception("ExecutiveReportEngine clone detection failed: %s", exc)
             clones_count = 0
 
         # 6. Database
         try:
-            db_engine = DatabaseAnalyzer(self.scanner)
+            db_engine = DatabaseAnalyzer(root_dir)
             db_schema = db_engine.analyze()
             tables_count = len(db_schema.tables)
-        except Exception:
+        except Exception as exc:
+            logger.exception("ExecutiveReportEngine database analysis failed: %s", exc)
             tables_count = 0
 
         # 7. Language Breakdown
@@ -153,10 +168,10 @@ class ExecutiveReportEngine:
         for v in sec_vulns[:3]:
             recommendations.append(
                 ExecutiveRecommendation(
-                    priority="P0-Critical" if v.severity in ("HIGH", "CRITICAL") else "P1-High",
+                    priority="P0-Critical" if v.severity.lower() in ("high", "critical") else "P1-High",
                     category="Security",
                     title=f"Resolve {v.title}",
-                    description=v.description,
+                    description=f"{v.category}: {v.matched_snippet} — {v.remediation}",
                     impact_file=v.file_path,
                 )
             )
