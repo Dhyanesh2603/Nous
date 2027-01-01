@@ -64,13 +64,34 @@ class RustASTParser(BaseASTParser):
         while stack:
             node = stack.pop()
             if node.type == "use_declaration":
-                use_text = self.get_node_text(node, source_bytes).replace("use ", "").rstrip(";").strip()
+                arg_node = node.child_by_field_name("argument")
+                if arg_node is not None:
+                    use_text = self.get_node_text(arg_node, source_bytes).strip()
+                else:
+                    raw = self.get_node_text(node, source_bytes).rstrip(";").strip()
+                    if raw.startswith("pub"):
+                        parts = raw.split("use ", 1)
+                        use_text = parts[1].strip() if len(parts) > 1 else raw
+                    elif raw.startswith("use "):
+                        use_text = raw[4:].strip()
+                    else:
+                        use_text = raw
+
+                is_wildcard = use_text.endswith("::*") or use_text == "*"
+                leaf = use_text.split("::")[-1].strip()
+                alias: Optional[str] = None
+                if " as " in leaf:
+                    sym_name, alias = (p.strip() for p in leaf.split(" as ", 1))
+                else:
+                    sym_name = leaf
+
                 imports.append(
                     ASTImport(
                         file_path=file_path,
                         source_module=use_text,
-                        imported_symbols=[ImportedSymbol(name=use_text.split("::")[-1])],
+                        imported_symbols=[ImportedSymbol(name=sym_name, alias=alias)],
                         is_default=True,
+                        is_wildcard=is_wildcard,
                         line_number=node.start_point.row + 1,
                     )
                 )
@@ -89,14 +110,20 @@ class RustASTParser(BaseASTParser):
         current_symbol_id: Optional[str] = None,
     ):
         for child in node.children:
-            is_pub = any(c.type == "visibility_modifier" and "pub" in self.get_node_text(c, source_bytes) for c in child.children)
+            is_pub = any(
+                c.type == "visibility_modifier"
+                and self.get_node_text(c, source_bytes).strip() == "pub"
+                for c in child.children
+            )
 
             if child.type == "function_item":
                 name_node = child.child_by_field_name("name")
                 if name_node:
                     func_name = self.get_node_text(name_node, source_bytes)
                     symbol_id = f"{file_path}::{f'{current_scope}.' if current_scope else ''}{func_name}"
-                    complexity = self.calculate_cyclomatic_complexity(child, RUST_BRANCH_NODES)
+                    complexity = self.calculate_cyclomatic_complexity(
+                        child, RUST_BRANCH_NODES, skip_subtree_types={"closure_expression", "function_item"}
+                    )
                     
                     if is_pub:
                         exports.append(

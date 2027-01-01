@@ -40,11 +40,10 @@ class TypeScriptASTParser(BaseASTParser):
         else:
             self.language = Language(tree_sitter_typescript.language_typescript())
             
-        self.parser = Parser(self.language)
-
     def parse_file(self, file_path: str, relative_path: str, content: str) -> FileAST:
         source_bytes = content.encode("utf-8")
-        tree = self.parser.parse(source_bytes)
+        parser = Parser(self.language)
+        tree = parser.parse(source_bytes)
         
         symbols: List[ASTSymbol] = []
         calls: List[ASTCall] = []
@@ -96,16 +95,20 @@ class TypeScriptASTParser(BaseASTParser):
                 if fn and self.get_node_text(fn, source_bytes) == "require":
                     args = node.child_by_field_name("arguments")
                     if args and len(args.children) > 1:
-                        req_path = self.get_node_text(args.children[1], source_bytes).strip("'\"`")
-                        imports.append(
-                            ASTImport(
-                                file_path=file_path,
-                                source_module=req_path,
-                                imported_symbols=[ImportedSymbol(name="*")],
-                                is_default=True,
-                                line_number=node.start_point.row + 1,
-                            )
-                        )
+                        arg_node = args.children[1]
+                        if arg_node.type in ("string", "template_string"):
+                            raw_arg = self.get_node_text(arg_node, source_bytes)
+                            if not (arg_node.type == "template_string" and "${" in raw_arg):
+                                req_path = raw_arg.strip("'\"`")
+                                imports.append(
+                                    ASTImport(
+                                        file_path=file_path,
+                                        source_module=req_path,
+                                        imported_symbols=[ImportedSymbol(name="*")],
+                                        is_default=True,
+                                        line_number=node.start_point.row + 1,
+                                    )
+                                )
 
             for child in reversed(node.children):
                 stack.append(child)
@@ -186,13 +189,18 @@ class TypeScriptASTParser(BaseASTParser):
                                 )
                             )
                             
-        # Check for export default <identifier>;
+        # Check for export default <identifier | expression>;
         value_node = node.child_by_field_name("value")
         if value_node and is_default:
+            if value_node.type == "identifier":
+                export_name = self.get_node_text(value_node, source_bytes)
+            else:
+                name_n = value_node.child_by_field_name("name")
+                export_name = self.get_node_text(name_n, source_bytes) if name_n else "default"
             exports.append(
                 ASTExport(
                     file_path=file_path,
-                    symbol_name=self.get_node_text(value_node, source_bytes),
+                    symbol_name=export_name,
                     is_default=True,
                     line_number=line_no,
                 )
@@ -237,7 +245,11 @@ class TypeScriptASTParser(BaseASTParser):
                 ret_node = child.child_by_field_name("return_type")
                 return_type = self.get_node_text(ret_node, source_bytes) if ret_node else None
                 signature = f"function {func_name}({', '.join(params)})" + (f": {return_type}" if return_type else "")
-                complexity = self.calculate_cyclomatic_complexity(child, TS_BRANCH_NODES)
+                complexity = self.calculate_cyclomatic_complexity(
+                    child,
+                    TS_BRANCH_NODES,
+                    skip_subtree_types={"function_declaration", "generator_function_declaration", "arrow_function", "function_expression", "method_definition", "class_declaration"},
+                )
                 
                 symbols.append(
                     ASTSymbol(
@@ -269,66 +281,110 @@ class TypeScriptASTParser(BaseASTParser):
                 )
                 continue
 
-            # 2. Variable declarator holding arrow_function or function_expression or memo() wrapper
+            # 2. Variable declarator holding arrow_function, function_expression, or known React HOF wrapper
             elif child.type in ("lexical_declaration", "variable_declaration"):
-                matched_var = False
+                known_hofs = {
+                    "memo",
+                    "React.memo",
+                    "forwardRef",
+                    "React.forwardRef",
+                    "useCallback",
+                    "React.useCallback",
+                }
+                nested_skip = {
+                    "function_declaration",
+                    "generator_function_declaration",
+                    "arrow_function",
+                    "function_expression",
+                    "method_definition",
+                    "class_declaration",
+                }
                 for decl in child.children:
-                    if decl.type == "variable_declarator":
-                        name_node = decl.child_by_field_name("name")
-                        val_node = decl.child_by_field_name("value")
-                        
-                        target_fn_node = None
-                        if val_node:
-                            if val_node.type in ("arrow_function", "function_expression"):
-                                target_fn_node = val_node
-                            elif val_node.type == "call_expression":
+                    if decl.type != "variable_declarator":
+                        continue
+                    name_node = decl.child_by_field_name("name")
+                    val_node = decl.child_by_field_name("value")
+
+                    target_fn_node = None
+                    outer_wrapper_call = None
+                    if val_node:
+                        if val_node.type in ("arrow_function", "function_expression"):
+                            target_fn_node = val_node
+                        elif val_node.type == "call_expression":
+                            fn_expr = val_node.child_by_field_name("function")
+                            fn_text = self.get_node_text(fn_expr, source_bytes) if fn_expr else ""
+                            if fn_text in known_hofs:
                                 args = val_node.child_by_field_name("arguments")
                                 if args:
                                     for a in args.children:
                                         if a.type in ("arrow_function", "function_expression"):
                                             target_fn_node = a
+                                            outer_wrapper_call = val_node
                                             break
 
-                        if name_node and target_fn_node:
-                            var_name = self.get_node_text(name_node, source_bytes)
-                            symbol_id = f"{file_path}::{f'{current_scope}.' if current_scope else ''}{var_name}"
-                            params = self._extract_params(target_fn_node, source_bytes)
-                            ret_node = target_fn_node.child_by_field_name("return_type")
-                            return_type = self.get_node_text(ret_node, source_bytes) if ret_node else None
-                            signature = f"const {var_name} = ({', '.join(params)})" + (f": {return_type}" if return_type else "")
-                            complexity = self.calculate_cyclomatic_complexity(target_fn_node, TS_BRANCH_NODES)
-                            
-                            symbols.append(
-                                ASTSymbol(
-                                    id=symbol_id,
-                                    name=var_name,
-                                    kind=SymbolKind.FUNCTION,
-                                    file_path=file_path,
-                                    start_line=child.start_point.row + 1,
-                                    end_line=child.end_point.row + 1,
-                                    start_col=child.start_point.column,
-                                    end_col=child.end_point.column,
-                                    scope=current_scope,
-                                    signature=signature,
-                                    code_content=self.get_node_text(child, source_bytes),
-                                    cyclomatic_complexity=complexity,
-                                    parameters=params,
-                                    return_type=return_type,
-                                )
-                            )
-                            self._extract_symbols_and_calls(
-                                target_fn_node,
-                                source_bytes,
-                                file_path,
-                                symbols,
-                                calls,
-                                current_scope=f"{current_scope}.{var_name}" if current_scope else var_name,
-                                current_symbol_id=symbol_id,
-                            )
-                            matched_var = True
+                    if name_node and target_fn_node:
+                        var_name = self.get_node_text(name_node, source_bytes)
+                        symbol_id = f"{file_path}::{f'{current_scope}.' if current_scope else ''}{var_name}"
+                        params = self._extract_params(target_fn_node, source_bytes)
+                        ret_node = target_fn_node.child_by_field_name("return_type")
+                        return_type = self.get_node_text(ret_node, source_bytes) if ret_node else None
+                        signature = f"const {var_name} = ({', '.join(params)})" + (f": {return_type}" if return_type else "")
+                        complexity = self.calculate_cyclomatic_complexity(
+                            target_fn_node, TS_BRANCH_NODES, skip_subtree_types=nested_skip
+                        )
 
-                if matched_var:
-                    continue
+                        if outer_wrapper_call is not None:
+                            wrapper_fn = outer_wrapper_call.child_by_field_name("function")
+                            if wrapper_fn:
+                                calls.append(
+                                    ASTCall(
+                                        caller_symbol_id=current_symbol_id,
+                                        callee_name=self.get_node_text(wrapper_fn, source_bytes),
+                                        file_path=file_path,
+                                        line_number=outer_wrapper_call.start_point.row + 1,
+                                        col_number=outer_wrapper_call.start_point.column,
+                                        raw_call=self.get_node_text(outer_wrapper_call, source_bytes),
+                                    )
+                                )
+
+                        symbols.append(
+                            ASTSymbol(
+                                id=symbol_id,
+                                name=var_name,
+                                kind=SymbolKind.FUNCTION,
+                                file_path=file_path,
+                                start_line=decl.start_point.row + 1,
+                                end_line=decl.end_point.row + 1,
+                                start_col=decl.start_point.column,
+                                end_col=decl.end_point.column,
+                                scope=current_scope,
+                                signature=signature,
+                                code_content=self.get_node_text(child, source_bytes),
+                                cyclomatic_complexity=complexity,
+                                parameters=params,
+                                return_type=return_type,
+                            )
+                        )
+                        self._extract_symbols_and_calls(
+                            target_fn_node,
+                            source_bytes,
+                            file_path,
+                            symbols,
+                            calls,
+                            current_scope=f"{current_scope}.{var_name}" if current_scope else var_name,
+                            current_symbol_id=symbol_id,
+                        )
+                    else:
+                        self._extract_symbols_and_calls(
+                            decl,
+                            source_bytes,
+                            file_path,
+                            symbols,
+                            calls,
+                            current_scope=current_scope,
+                            current_symbol_id=current_symbol_id,
+                        )
+                continue
 
             # 3. Class Declaration
             elif child.type == "class_declaration":
