@@ -65,8 +65,22 @@ class PRImpactAnalyzer:
     def __init__(self, scanner: Any):
         self.scanner = scanner
 
+    @staticmethod
+    def _validate_git_ref(ref: str) -> Optional[str]:
+        import re
+        if not ref or ref.startswith("-") or len(ref) > 256:
+            return None
+        if not re.fullmatch(r"[A-Za-z0-9._/~^@{}:\-]+", ref) or ".." in ref and "..." not in ref and not re.fullmatch(r"[A-Za-z0-9._/~^@{}:\-]+\.\.[A-Za-z0-9._/~^@{}:\-]+", ref):
+            return None
+        if ref.endswith(".lock") or "@{" in ref and not ref.endswith("}"):
+            return None
+        return ref
+
     def analyze(self, diff_target: str = "HEAD~1") -> PRImpactReport:
         root_dir = self.scanner.root_dir if self.scanner else ""
+        git_cwd = getattr(self.scanner, "base_dir", None) or (
+            os.path.dirname(root_dir) if root_dir and os.path.isfile(root_dir) else root_dir
+        )
         file_asts = self.scanner.file_asts if self.scanner else {}
 
         changed_files: List[ChangedFile] = []
@@ -74,20 +88,25 @@ class PRImpactAnalyzer:
         total_adds = 0
         total_dels = 0
 
-        try:
-            cmd = ["git", "diff", "--numstat", diff_target]
-            res = subprocess.run(
-                cmd,
-                cwd=root_dir,
-                capture_output=True,
-                text=True,
-                check=False,
-                encoding="utf-8",
-                errors="replace",
-            )
-            lines = res.stdout.strip().splitlines()
-        except Exception:
+        safe_target = self._validate_git_ref(diff_target)
+        if not safe_target:
             lines = []
+        else:
+            try:
+                cmd = ["git", "diff", "--numstat", "--end-of-options", safe_target]
+                res = subprocess.run(
+                    cmd,
+                    cwd=git_cwd,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=10,
+                )
+                lines = res.stdout.strip().splitlines() if res.returncode == 0 else []
+            except Exception:
+                lines = []
 
         if not lines:
             # Fallback simulated sample PR if clean git working directory
@@ -133,6 +152,7 @@ class PRImpactAnalyzer:
 
         changed_rel_paths = {cf.relative_path.lower() for cf in changed_files}
 
+        seen_callers = set()
         if self.scanner and self.scanner.graph_store and self.scanner.graph_store.call_builder:
             for u, v, data in self.scanner.graph_store.call_graph.edges(data=True):
                 u_sym = self.scanner.graph_store.call_builder.symbols_by_id.get(u)
@@ -143,7 +163,13 @@ class PRImpactAnalyzer:
                         if v_sym.file_path in file_asts
                         else ""
                     )
-                    if v_rel in changed_rel_paths:
+                    u_rel_lower = (
+                        file_asts[u_sym.file_path].relative_path.replace("\\", "/").lower()
+                        if u_sym.file_path in file_asts
+                        else ""
+                    )
+                    if v_rel in changed_rel_paths and u_rel_lower not in changed_rel_paths and u not in seen_callers:
+                        seen_callers.add(u)
                         u_rel = (
                             file_asts[u_sym.file_path].relative_path.replace("\\", "/")
                             if u_sym.file_path in file_asts
@@ -160,7 +186,10 @@ class PRImpactAnalyzer:
 
         # Track Affected Routes
         if self.scanner and self.scanner.fact_store:
-            for r in getattr(self.scanner.fact_store, "route_handlers", []):
+            routes = getattr(self.scanner.fact_store, "routes", None)
+            if routes is None:
+                routes = getattr(self.scanner.fact_store, "route_handlers", [])
+            for r in routes:
                 r_rel = (
                     file_asts[r.file_path].relative_path.replace("\\", "/").lower()
                     if r.file_path in file_asts
