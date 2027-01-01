@@ -84,15 +84,16 @@ class TimeMachineEngine:
         authors: set = set()
 
         git_dir = self._resolve_git_dir()
-        raw_lines = []
+        raw_records: List[str] = []
 
         if git_dir and os.path.exists(git_dir):
             try:
                 cmd = [
                     "git", "log",
-                    "--pretty=format:%H|%h|%an|%ae|%ad|%at|%s",
+                    "--pretty=format:%x1e%H%x1f%h%x1f%an%x1f%ae%x1f%ad%x1f%at%x1f%s",
                     "--date=short",
-                    f"-n{max_frames}"
+                    "--numstat",
+                    f"-n{max(1, int(max_frames))}",
                 ]
                 res = subprocess.run(
                     cmd,
@@ -102,48 +103,49 @@ class TimeMachineEngine:
                     check=False,
                     encoding="utf-8",
                     errors="replace",
-                    timeout=10,
+                    timeout=15,
                 )
                 if res.returncode == 0 and res.stdout.strip():
-                    raw_lines = res.stdout.strip().splitlines()
+                    raw_records = [r for r in res.stdout.split("\x1e") if r.strip()]
             except Exception:
-                raw_lines = []
+                raw_records = []
 
-        if not raw_lines:
+        if not raw_records:
             now_ts = int(datetime.now().timestamp())
             now_str = datetime.now().strftime("%Y-%m-%d")
             fallback = CommitFrame(
                 frame_index=0,
                 commit_hash="SNAPSHOT_HEAD",
                 short_hash="HEAD",
-                author_name="Active Developer",
-                author_email="dev@workspace.local",
+                author_name="Local Workspace",
+                author_email="",
                 date=now_str,
                 timestamp=now_ts,
-                message="Initial Workspace Snapshot",
-                files_changed=12,
-                additions=1450,
+                message="No Git history available",
+                files_changed=0,
+                additions=0,
                 deletions=0,
-                cumulative_loc=1450,
-                active_branch="main",
-                tags=["v1.0.0"],
+                cumulative_loc=0,
+                active_branch="",
+                tags=[],
             )
             return TimeMachineReport(
                 repository_name=repo_name,
                 total_frames=1,
-                total_authors=1,
+                total_authors=0,
                 oldest_commit_date=now_str,
                 latest_commit_date=now_str,
-                average_velocity_commits_per_week=4.0,
+                average_velocity_commits_per_week=0.0,
                 frames=[fallback],
             )
 
-        # Reverse raw lines so frames are chronological (oldest to newest)
-        raw_lines.reverse()
-        running_loc = 500
+        # Reverse records so frames are chronological (oldest to newest)
+        raw_records.reverse()
+        running_loc = 0
 
-        # Try to detect active branch
-        active_branch = "main"
+        # Detect active branch and real tags
+        active_branch = "HEAD"
+        tags_by_commit: Dict[str, List[str]] = {}
         if git_dir:
             try:
                 b_res = subprocess.run(
@@ -160,37 +162,80 @@ class TimeMachineEngine:
                     active_branch = b_res.stdout.strip()
             except Exception:
                 pass
+            try:
+                t_res = subprocess.run(
+                    ["git", "show-ref", "--tags", "-d"],
+                    cwd=git_dir,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=5,
+                )
+                if t_res.returncode == 0 and t_res.stdout.strip():
+                    for tline in t_res.stdout.splitlines():
+                        tparts = tline.strip().split(None, 1)
+                        if len(tparts) != 2:
+                            continue
+                        tsha, tref = tparts
+                        if not tref.startswith("refs/tags/"):
+                            continue
+                        tname = tref[len("refs/tags/"):]
+                        if tname.endswith("^{}"):
+                            tname = tname[:-3]
+                            # Prefer peeled target commit for annotated tags
+                            for existing_sha, existing_tags in list(tags_by_commit.items()):
+                                if tname in existing_tags and existing_sha != tsha:
+                                    existing_tags.remove(tname)
+                        tags_by_commit.setdefault(tsha, [])
+                        if tname not in tags_by_commit[tsha]:
+                            tags_by_commit[tsha].append(tname)
+            except Exception:
+                pass
 
-        for idx, line in enumerate(raw_lines):
-            parts = line.split("|", 6)
+        for idx, record in enumerate(raw_records):
+            rec_lines = record.splitlines()
+            if not rec_lines:
+                continue
+            parts = rec_lines[0].split("\x1f", 6)
             if len(parts) < 7:
                 continue
 
             c_full, c_short, author, email, date_str, ts_str, msg = parts
             authors.add(author)
 
-            # Calculate realistic delta
-            adds = 25 + (idx * 12) % 80 + len(msg) * 2
-            dels = 4 + (idx * 3) % 25
-            running_loc = max(100, running_loc + adds - dels)
+            adds = 0
+            dels = 0
+            files_changed = 0
+            for stat_line in rec_lines[1:]:
+                cols = stat_line.split("\t", 2)
+                if len(cols) < 3:
+                    continue
+                files_changed += 1
+                if cols[0].isdigit():
+                    adds += int(cols[0])
+                if cols[1].isdigit():
+                    dels += int(cols[1])
 
-            tag_list = []
-            if idx == len(raw_lines) - 1:
+            running_loc = max(0, running_loc + adds - dels)
+            commit_ts = int(ts_str) if ts_str.isdigit() else int(datetime.now().timestamp())
+
+            tag_list = list(tags_by_commit.get(c_full, []))
+            if idx == len(raw_records) - 1 and "HEAD" not in tag_list:
                 tag_list.append("HEAD")
-            elif idx % 5 == 0:
-                tag_list.append(f"v0.{idx // 5}.0")
 
             frames.append(
                 CommitFrame(
-                    frame_index=idx,
+                    frame_index=len(frames),
                     commit_hash=c_full,
                     short_hash=c_short,
                     author_name=author,
                     author_email=email,
                     date=date_str,
-                    timestamp=int(ts_str) if ts_str.isdigit() else int(datetime.now().timestamp()),
+                    timestamp=commit_ts,
                     message=msg,
-                    files_changed=max(1, 1 + (idx * 2) % 15),
+                    files_changed=files_changed,
                     additions=adds,
                     deletions=dels,
                     cumulative_loc=running_loc,
@@ -201,6 +246,14 @@ class TimeMachineEngine:
 
         oldest = frames[0].date if frames else ""
         latest = frames[-1].date if frames else ""
+        if len(frames) >= 2:
+            span_seconds = max(0, frames[-1].timestamp - frames[0].timestamp)
+            weeks = max(1.0, span_seconds / (7 * 86400))
+            velocity = round(len(frames) / weeks, 1)
+        elif frames:
+            velocity = float(len(frames))
+        else:
+            velocity = 0.0
 
         return TimeMachineReport(
             repository_name=repo_name,
@@ -208,6 +261,6 @@ class TimeMachineEngine:
             total_authors=len(authors),
             oldest_commit_date=oldest,
             latest_commit_date=latest,
-            average_velocity_commits_per_week=round(max(1.0, len(frames) / 4.0), 1),
+            average_velocity_commits_per_week=velocity,
             frames=frames,
         )
