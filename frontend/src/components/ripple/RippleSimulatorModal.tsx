@@ -38,22 +38,7 @@ export const RippleSimulatorModal: React.FC<RippleSimulatorModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [activeTierTab, setActiveTierTab] = useState<'level1' | 'level2' | 'level3'>('level1');
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchRippleTargets()
-        .then((res) => {
-          setTargets(res.targets || []);
-          if (!targetId && res.targets?.length > 0) {
-            setTargetId(res.targets[0].id);
-            setTargetType(res.targets[0].type === 'symbol' ? 'symbol' : 'file');
-            runSimulation(res.targets[0].id, res.targets[0].type === 'symbol' ? 'symbol' : 'file', changeType);
-          } else if (targetId) {
-            runSimulation(targetId, targetType, changeType);
-          }
-        })
-        .catch((err) => console.error('Failed to load ripple targets:', err));
-    }
-  }, [isOpen, initialTargetId, initialTargetType]);
+  const simReqIdRef = React.useRef(0);
 
   const runSimulation = async (
     tId: string,
@@ -61,16 +46,60 @@ export const RippleSimulatorModal: React.FC<RippleSimulatorModalProps> = ({
     cType: 'breaking' | 'behavioral' | 'additive' = changeType
   ) => {
     if (!tId.trim()) return;
+    const reqId = ++simReqIdRef.current;
     setLoading(true);
     try {
       const res = await fetchRippleSimulation(tId.trim(), tType, cType);
-      setReport(res);
+      if (reqId === simReqIdRef.current) {
+        setReport(res);
+      }
     } catch (err) {
-      console.error('Failed to run ripple simulation:', err);
+      if (reqId === simReqIdRef.current) {
+        console.error('Failed to run ripple simulation:', err);
+        setReport(null);
+      }
     } finally {
-      setLoading(false);
+      if (reqId === simReqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    const requestedId = initialTargetId || '';
+    const requestedType: 'file' | 'symbol' = initialTargetType;
+    if (requestedId) {
+      setTargetId(requestedId);
+      setTargetType(requestedType);
+    }
+
+    fetchRippleTargets()
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.targets || [];
+        setTargets(list);
+        if (requestedId) {
+          runSimulation(requestedId, requestedType, changeType);
+        } else if (list.length > 0) {
+          const firstType: 'file' | 'symbol' = list[0].type === 'symbol' ? 'symbol' : 'file';
+          setTargetId(list[0].id);
+          setTargetType(firstType);
+          runSimulation(list[0].id, firstType, changeType);
+        } else {
+          setReport(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) console.error('Failed to load ripple targets:', err);
+      });
+
+    return () => {
+      cancelled = true;
+      simReqIdRef.current += 1;
+    };
+  }, [isOpen, initialTargetId, initialTargetType]);
 
   if (!isOpen) return null;
 

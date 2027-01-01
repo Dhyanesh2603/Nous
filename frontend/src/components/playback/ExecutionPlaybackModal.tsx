@@ -30,33 +30,57 @@ export const ExecutionPlaybackModal: React.FC<ExecutionPlaybackModalProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      setLoading(true);
-      fetchPlaybackCandidates()
-        .then((res) => {
-          setCandidates(res || []);
-          if (res?.length) {
-            setSelectedCandidate(res[0]);
-            loadTrace(res[0].name);
-          }
-        })
-        .catch((err) => console.error('Failed to load playback candidates:', err))
-        .finally(() => setLoading(false));
-    }
-  }, [isOpen, currentRepoPath]);
+  const traceReqIdRef = React.useRef(0);
 
-  const loadTrace = (entryName: string) => {
+  const loadTrace = async (entryName: string) => {
+    const reqId = ++traceReqIdRef.current;
     setLoading(true);
-    tracePlaybackExecution(entryName)
-      .then((res) => {
-        setTrace(res);
-        setCurrentStepIndex(0);
-        setIsPlaying(false);
-      })
-      .catch((err) => console.error('Failed to load execution trace:', err))
-      .finally(() => setLoading(false));
+    try {
+      const res = await tracePlaybackExecution(entryName);
+      if (reqId !== traceReqIdRef.current) return;
+      setTrace(res);
+      setCurrentStepIndex(0);
+      setIsPlaying(false);
+    } catch (err) {
+      if (reqId === traceReqIdRef.current) {
+        console.error('Failed to load execution trace:', err);
+        setTrace(null);
+      }
+    } finally {
+      if (reqId === traceReqIdRef.current) {
+        setLoading(false);
+      }
+    }
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    setLoading(true);
+    fetchPlaybackCandidates()
+      .then(async (res) => {
+        if (cancelled) return;
+        setCandidates(res || []);
+        if (res?.length) {
+          setSelectedCandidate(res[0]);
+          await loadTrace(res[0].name);
+        } else {
+          setSelectedCandidate(null);
+          setTrace(null);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error('Failed to load playback candidates:', err);
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+      traceReqIdRef.current += 1;
+    };
+  }, [isOpen, currentRepoPath]);
 
   // Playback timer
   useEffect(() => {
