@@ -28,13 +28,53 @@ class RepoDiffEngine:
     def __init__(self, root_dir: str):
         self.root_dir = os.path.abspath(root_dir)
 
+    @staticmethod
+    def _validate_git_ref(ref: str) -> Optional[str]:
+        import re
+        if not ref or ref.startswith("-") or len(ref) > 256:
+            return None
+        if not re.fullmatch(r"[A-Za-z0-9._/~^@{}:\-]+", ref):
+            return None
+        if ref.endswith(".lock"):
+            return None
+        return ref
+
+    def _resolve_git_dir(self) -> Optional[str]:
+        target = os.path.dirname(self.root_dir) if os.path.isfile(self.root_dir) else self.root_dir
+        if not target or not os.path.exists(target):
+            return None
+        try:
+            res = subprocess.run(
+                ["git", "rev-parse", "--show-toplevel"],
+                cwd=target,
+                capture_output=True,
+                text=True,
+                check=False,
+                encoding="utf-8",
+                errors="replace",
+                timeout=5,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                top = res.stdout.strip()
+                if os.path.exists(top):
+                    return top
+        except Exception:
+            pass
+        return target if os.path.exists(os.path.join(target, ".git")) else None
+
     def compare(self, base_ref: str = "HEAD~1", target_ref: str = "HEAD") -> ArchitectureDiffReport:
-        if not os.path.exists(os.path.join(self.root_dir, ".git")):
+        safe_base = self._validate_git_ref(base_ref)
+        safe_target = self._validate_git_ref(target_ref)
+        if not safe_base or not safe_target:
+            return self._synthetic_diff(base_ref, target_ref)
+
+        git_dir = self._resolve_git_dir()
+        if not git_dir:
             return self._synthetic_diff(base_ref, target_ref)
 
         try:
-            # Run git diff --name-status base_ref target_ref
-            cmd = ["git", "-C", self.root_dir, "diff", "--name-status", base_ref, target_ref]
+            # Run git diff --name-status --end-of-options base_ref target_ref
+            cmd = ["git", "-C", git_dir, "diff", "--name-status", "--end-of-options", safe_base, safe_target]
             res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=10)
             
             if res.returncode != 0:
@@ -48,9 +88,10 @@ class RepoDiffEngine:
             for line in res.stdout.strip().split("\n"):
                 if not line.strip():
                     continue
-                parts = line.split("\t", 1)
-                if len(parts) == 2:
-                    status, fpath = parts[0][0], parts[1]
+                parts = line.split("\t")
+                if len(parts) >= 2:
+                    status = parts[0][0]
+                    fpath = parts[2] if status in ("R", "C") and len(parts) >= 3 else parts[1]
                     if status == "A":
                         added += 1
                         sym_diffs.append(SymbolDiffItem(name=Path(fpath).stem, kind="file", change_type="added", file_path=fpath))
@@ -60,6 +101,12 @@ class RepoDiffEngine:
                     elif status == "M":
                         modified += 1
                         sym_diffs.append(SymbolDiffItem(name=Path(fpath).stem, kind="file", change_type="modified", file_path=fpath))
+                    elif status == "R":
+                        modified += 1
+                        sym_diffs.append(SymbolDiffItem(name=Path(fpath).stem, kind="file", change_type="renamed", file_path=fpath))
+                    elif status == "C":
+                        added += 1
+                        sym_diffs.append(SymbolDiffItem(name=Path(fpath).stem, kind="file", change_type="added", file_path=fpath))
 
             drift_summary = f"Comparing {base_ref} -> {target_ref}: {added} files added, {removed} removed, {modified} modified."
             breaking_changes = removed

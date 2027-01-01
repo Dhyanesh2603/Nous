@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 from typing import List, Optional, Dict, Any
 
@@ -6,6 +7,24 @@ from app.state import app_state
 from app.analysis.archaeology import ArchaeologyEngine, ArchaeologyResponse, LegacyFlagItem, LegacyFlagDetector
 
 router = APIRouter(prefix="/api/archaeology", tags=["Code Archaeology"])
+
+
+def _resolve_repo_file(raw_path: str) -> str:
+    root_resolved = Path(app_state.scanner.root_dir).resolve()
+    candidate = Path(raw_path) if os.path.isabs(raw_path) else (root_resolved / raw_path)
+    try:
+        resolved = candidate.resolve()
+    except OSError:
+        raise HTTPException(status_code=400, detail="Invalid file path")
+
+    if app_state.scanner.is_single_file:
+        is_allowed = resolved == root_resolved
+    else:
+        is_allowed = resolved.is_relative_to(root_resolved)
+
+    if not is_allowed:
+        raise HTTPException(status_code=403, detail="Access denied: path is outside the active repository")
+    return str(resolved)
 
 
 @router.get("", response_model=ArchaeologyResponse)
@@ -20,8 +39,9 @@ def get_code_origin(
     if not app_state.scanner:
         raise HTTPException(status_code=400, detail="No active repository loaded in scanner")
 
-    target_file = file
-    if not target_file:
+    if file:
+        target_file = _resolve_repo_file(file)
+    else:
         # Default to first file in scanner
         files = list(app_state.scanner.file_asts.keys())
         if not files:
@@ -44,7 +64,8 @@ def get_legacy_flags(
 
     detector = LegacyFlagDetector()
     if file_path:
-        return detector.scan_file(file_path, repo_root=app_state.scanner.root_dir)
+        safe_path = _resolve_repo_file(file_path)
+        return detector.scan_file(safe_path, repo_root=app_state.scanner.root_dir)
     
     file_paths = [os.path.join(app_state.scanner.root_dir, rel) for rel in app_state.scanner.file_asts.keys()]
     return detector.scan_repo(app_state.scanner.root_dir, file_list=file_paths)

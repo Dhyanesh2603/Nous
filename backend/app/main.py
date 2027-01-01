@@ -61,21 +61,37 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="1.0.0",
+    version=settings.VERSION,
     description="Enterprise Software Intelligence Platform with Time Machine, Execution Playback, Multi-Entity Knowledge Graph, and Migration Planner.",
     lifespan=lifespan,
 )
 
-# CORS Configuration for frontend Vite dev server and preview
+# CORS Configuration for frontend dev/preview servers (override via CORS_ALLOW_ORIGINS env var)
+_DEFAULT_CORS_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+_cors_env = os.getenv("CORS_ALLOW_ORIGINS", "").strip()
+_allow_origins = (
+    [origin.strip() for origin in _cors_env.split(",") if origin.strip()]
+    if _cors_env
+    else _DEFAULT_CORS_ORIGINS
+)
+_allow_credentials = "*" not in _allow_origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_allow_origins,
+    allow_credentials=_allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Mount API routers (Total 30 routers)
+# Mount API routers (Total 40 routers)
 app.include_router(ingest_router)
 app.include_router(graph_router)
 app.include_router(search_router)
@@ -123,7 +139,7 @@ def health_check():
     return {
         "status": "healthy",
         "service": settings.APP_NAME,
-        "version": "1.0.0",
+        "version": settings.VERSION,
         "has_active_repo": app_state.scanner is not None,
     }
 
@@ -160,7 +176,7 @@ else:
     def root():
         return {
             "message": "Welcome to Nous Enterprise Software Intelligence Platform",
-            "version": "1.0.0",
+            "version": settings.VERSION,
             "docs_url": "/docs",
             "health_url": "/api/health",
             "frontend_url": "http://127.0.0.1:5173",
