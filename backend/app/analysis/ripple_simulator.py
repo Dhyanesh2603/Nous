@@ -123,6 +123,10 @@ class RippleSimulatorEngine:
         test_files: Set[str] = set()
 
         all_affected_files: Set[str] = {target_id} if target_type == "file" else set()
+        if target_type == "symbol" and self.graph_store.call_builder:
+            target_sym = self.graph_store.call_builder.symbols_by_id.get(target_id)
+            if target_sym and target_sym.file_path:
+                all_affected_files.add(target_sym.file_path)
 
         # -------------------------------------------------------------
         # 1. LEVEL 1: DIRECT IMPACT (Predecessors / Direct Invocations)
@@ -222,19 +226,22 @@ class RippleSimulatorEngine:
         # -------------------------------------------------------------
         # 3. LEVEL 3: INGRESS ROUTES & PUBLIC API ENDPOINTS
         # -------------------------------------------------------------
-        affected_routes: List[Dict[str, Any]] = []
+        affected_routes: List[Any] = []
         if hasattr(self.scanner, "fact_store") and self.scanner.fact_store:
             for r in self.scanner.fact_store.routes:
-                r_file = r.get("file_path", "")
+                r_file = r.get("file_path", "") if isinstance(r, dict) else getattr(r, "file_path", "")
                 if r_file in all_affected_files:
+                    r_method = r.get("method", "GET") if isinstance(r, dict) else getattr(r, "http_method", "GET")
+                    r_path = r.get("path", "/") if isinstance(r, dict) else getattr(r, "route_path", "/")
+                    r_line = r.get("line_number", 1) if isinstance(r, dict) else getattr(r, "line_number", 1)
                     affected_routes.append(r)
                     level3_items.append(
                         RippleLevelItem(
-                            id=f"route::{r.get('method', 'GET')}::{r.get('path', '/')}",
-                            name=f"{r.get('method', 'GET')} {r.get('path', '/')}",
+                            id=f"route::{r_method}::{r_path}",
+                            name=f"{r_method} {r_path}",
                             kind="route",
                             file_path=r_file,
-                            line=r.get("line_number", 1),
+                            line=r_line,
                             relationship="ingress_route",
                             risk_level="critical" if change_type == "breaking" else "high",
                             risk_reason=f"Public HTTP route controller will fail if contract breaks.",
