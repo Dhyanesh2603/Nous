@@ -10,6 +10,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { fetchPlatformDocs } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface PlatformDocumentationModalProps {
   isOpen: boolean;
@@ -113,10 +114,12 @@ export const PlatformDocumentationModal: React.FC<PlatformDocumentationModalProp
     );
   }, [sections, searchQuery]);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(markdown);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    const ok = await copyToClipboard(markdown);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   const handleDownload = () => {

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { TestAdvisorReport, UntestedFunctionItem } from '../../types';
 import { fetchTestAdvice } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface TestAdvisorModalProps {
   isOpen: boolean;
@@ -42,11 +43,13 @@ export const TestAdvisorModal: React.FC<TestAdvisorModalProps> = ({
     }
   }, [isOpen, currentRepoPath]);
 
-  const handleCopyStub = () => {
+  const handleCopyStub = async () => {
     if (selectedCandidate) {
-      navigator.clipboard.writeText(selectedCandidate.suggested_test_stub);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const ok = await copyToClipboard(selectedCandidate.suggested_test_stub);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     }
   };
 

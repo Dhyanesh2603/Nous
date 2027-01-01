@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { MigrationPlannerReport, MigrationPlan } from '../../types';
 import { fetchMigrationPlans } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface MigrationPlannerModalProps {
   isOpen: boolean;
@@ -41,10 +42,12 @@ export const MigrationPlannerModal: React.FC<MigrationPlannerModalProps> = ({
     }
   }, [isOpen, currentRepoPath]);
 
-  const handleCopy = (cmd: string) => {
-    navigator.clipboard.writeText(cmd);
-    setCopiedCmd(cmd);
-    setTimeout(() => setCopiedCmd(null), 2000);
+  const handleCopy = async (cmd: string) => {
+    const ok = await copyToClipboard(cmd);
+    if (ok) {
+      setCopiedCmd(cmd);
+      setTimeout(() => setCopiedCmd(null), 2000);
+    }
   };
 
   if (!isOpen) return null;

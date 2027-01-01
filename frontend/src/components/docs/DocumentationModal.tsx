@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { DocumentationReport, GeneratedDocSection } from '../../types';
 import { fetchGeneratedDocs } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface DocumentationModalProps {
   isOpen: boolean;
@@ -40,11 +41,13 @@ export const DocumentationModal: React.FC<DocumentationModalProps> = ({
     }
   }, [isOpen, currentRepoPath]);
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (selectedSection) {
-      navigator.clipboard.writeText(selectedSection.markdown_content);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const ok = await copyToClipboard(selectedSection.markdown_content);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     }
   };
 
