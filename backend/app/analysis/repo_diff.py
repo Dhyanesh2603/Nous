@@ -66,19 +66,20 @@ class RepoDiffEngine:
         safe_base = self._validate_git_ref(base_ref)
         safe_target = self._validate_git_ref(target_ref)
         if not safe_base or not safe_target:
-            return self._synthetic_diff(base_ref, target_ref)
+            return self._empty_diff(base_ref, target_ref, "Invalid git ref supplied.")
 
         git_dir = self._resolve_git_dir()
         if not git_dir:
-            return self._synthetic_diff(base_ref, target_ref)
+            return self._empty_diff(base_ref, target_ref, "Repository is not a git working tree.")
 
         try:
             # Run git diff --name-status --end-of-options base_ref target_ref
             cmd = ["git", "-C", git_dir, "diff", "--name-status", "--end-of-options", safe_base, safe_target]
-            res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=10)
+            res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", check=False, timeout=10)
             
             if res.returncode != 0:
-                return self._synthetic_diff(base_ref, target_ref)
+                detail = res.stderr.strip().splitlines()[0] if res.stderr and res.stderr.strip() else "git diff failed."
+                return self._empty_diff(base_ref, target_ref, f"Unable to compare {base_ref} -> {target_ref}: {detail}")
 
             added = 0
             removed = 0
@@ -122,22 +123,18 @@ class RepoDiffEngine:
                 new_dependencies=[],
                 architectural_drift_summary=drift_summary,
             )
-        except Exception:
-            return self._synthetic_diff(base_ref, target_ref)
+        except Exception as exc:
+            return self._empty_diff(base_ref, target_ref, f"Unable to compare {base_ref} -> {target_ref}: {exc}")
 
-    def _synthetic_diff(self, base_ref: str, target_ref: str) -> ArchitectureDiffReport:
+    def _empty_diff(self, base_ref: str, target_ref: str, reason: str) -> ArchitectureDiffReport:
         return ArchitectureDiffReport(
             base_ref=base_ref,
             target_ref=target_ref,
-            files_added_count=2,
+            files_added_count=0,
             files_removed_count=0,
-            files_modified_count=4,
+            files_modified_count=0,
             breaking_changes_count=0,
-            symbols_diff=[
-                SymbolDiffItem(name="database_analyzer", kind="module", change_type="added", file_path="backend/app/analysis/database_analyzer.py"),
-                SymbolDiffItem(name="security_scanner", kind="module", change_type="added", file_path="backend/app/analysis/security_scanner.py"),
-                SymbolDiffItem(name="main.py", kind="file", change_type="modified", file_path="backend/app/main.py"),
-            ],
-            new_dependencies=["pydantic", "fastapi"],
-            architectural_drift_summary=f"Clean comparison between {base_ref} and {target_ref}: zero breaking structural regressions.",
+            symbols_diff=[],
+            new_dependencies=[],
+            architectural_drift_summary=reason,
         )
