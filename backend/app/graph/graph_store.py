@@ -1,3 +1,4 @@
+from collections import deque
 from typing import Dict, List, Set, Any, Optional, Tuple
 import os
 import networkx as nx
@@ -68,20 +69,30 @@ class GraphStore:
         self.cycles: List[List[str]] = []
 
     def set_file_asts(self, file_asts: Dict[str, FileAST]):
-        self.file_asts = file_asts
-        
+        file_asts_copy = dict(file_asts)
+
         # Build dependency graph
-        self.dep_builder = DependencyGraphBuilder(self.root_dir, self.file_asts)
-        self.dep_graph = self.dep_builder.build()
-        self.cycles = self.dep_builder.cycles
-        
+        dep_builder = DependencyGraphBuilder(self.root_dir, file_asts_copy)
+        dep_graph = dep_builder.build()
+        cycles = dep_builder.cycles
+
         # Build call graph
-        self.call_builder = CallGraphBuilder(self.root_dir, self.file_asts, self.dep_builder)
-        self.call_graph = self.call_builder.build()
-        
+        call_builder = CallGraphBuilder(self.root_dir, file_asts_copy, dep_builder)
+        call_graph = call_builder.build()
+
         # Detect modules
-        self.module_detector = ModuleDetector(self.root_dir, self.file_asts, self.dep_graph)
-        self.modules = self.module_detector.detect_modules()
+        module_detector = ModuleDetector(self.root_dir, file_asts_copy, dep_graph)
+        modules = module_detector.detect_modules()
+
+        # Assign built state together to avoid exposing partially updated snapshots
+        self.file_asts = file_asts_copy
+        self.dep_builder = dep_builder
+        self.dep_graph = dep_graph
+        self.cycles = cycles
+        self.call_builder = call_builder
+        self.call_graph = call_graph
+        self.module_detector = module_detector
+        self.modules = modules
 
     def get_react_flow_graph(self, view_mode: str = "file") -> GraphStructureResponse:
         nodes: List[ReactFlowNode] = []
@@ -148,7 +159,7 @@ class GraphStore:
             mod_v = file_to_module.get(v)
             if mod_u and mod_v and mod_u != mod_v:
                 pair = (mod_u, mod_v)
-                module_edges_map[pair] = module_edges_map.get(pair, 0) + 1
+                module_edges_map[pair] = module_edges_map.get(pair, 0) + data.get("weight", 1)
 
         for (src, tgt), weight in module_edges_map.items():
             edges.append(
@@ -242,22 +253,27 @@ class GraphStore:
         # 3. Path segment checks (e.g. backend/ vs frontend/ directories)
         dir_segments = set(parts[:-1]) if len(parts) > 1 else set()
         
-        # Explicit backend directory markers
-        backend_dir_markers = {
-            "backend", "server", "servers", "controllers", "handlers",
-            "repositories", "models", "routers", "db", "database", "migrations",
-            "pkg", "internal", "cmd"
+        # Explicit backend root directory markers
+        explicit_backend_markers = {
+            "backend", "server", "servers", "pkg", "internal", "cmd"
         }
-        if dir_segments & backend_dir_markers:
+        if dir_segments & explicit_backend_markers:
             return False
 
-        # Explicit frontend directory markers
+        # Explicit frontend directory markers (checked before generic names like models/handlers/db)
         frontend_dir_markers = {
             "frontend", "client", "clients", "ui", "web", "public", "components",
             "views", "pages", "layouts", "hooks", "modals", "canvas", "styles", "screens", "widgets"
         }
         if dir_segments & frontend_dir_markers:
             return True
+
+        # Generic backend directory markers
+        generic_backend_markers = {
+            "controllers", "handlers", "repositories", "models", "routers", "db", "database", "migrations"
+        }
+        if dir_segments & generic_backend_markers:
+            return False
 
         # 4. For polyglot .ts / .js / .mjs files, inspect content and imports
         if ext in (".ts", ".js", ".mjs", ".cjs"):
@@ -348,10 +364,13 @@ class GraphStore:
     def _build_combined_view(self) -> Tuple[List[ReactFlowNode], List[ReactFlowEdge]]:
         # Combined contains both Files and high-complexity Symbols
         nodes, edges = self._build_file_view()
+        file_node_ids = {n.id for n in nodes}
+        included_sym_ids: Set[str] = set()
         if self.call_builder:
             for sym_id, sym in self.call_builder.symbols_by_id.items():
                 if sym.cyclomatic_complexity > 1 or sym.kind in (SymbolKind.CLASS, SymbolKind.INTERFACE):
                     rel_file = self.file_asts[sym.file_path].relative_path if sym.file_path in self.file_asts else sym.file_path
+                    included_sym_ids.add(sym_id)
                     nodes.append(
                         ReactFlowNode(
                             id=sym_id,
@@ -369,6 +388,27 @@ class GraphStore:
                             },
                         )
                     )
+                    if sym.file_path in file_node_ids:
+                        edges.append(
+                            ReactFlowEdge(
+                                id=f"contains::{sym.file_path}->{sym_id}",
+                                source=sym.file_path,
+                                target=sym_id,
+                                label="defines",
+                                data={"relationship": "contains"},
+                            )
+                        )
+            for u, v, data in self.call_graph.edges(data=True):
+                if u in included_sym_ids and v in included_sym_ids:
+                    edges.append(
+                        ReactFlowEdge(
+                            id=f"call::{u}->{v}",
+                            source=u,
+                            target=v,
+                            label=data.get("raw_call"),
+                            data={"raw_call": data.get("raw_call"), "lineNumber": data.get("line_number")},
+                        )
+                    )
         return nodes, edges
 
     def calculate_blast_radius(self, target_id: str, max_depth: int = 4) -> BlastRadiusResponse:
@@ -376,7 +416,8 @@ class GraphStore:
         Calculates downstream impact of modifying a symbol or file.
         Uses reverse graph traversal (callers who invoke target symbol, or files that import target file).
         """
-        is_symbol = "::" in target_id
+        in_symbols = bool(self.call_builder and target_id in self.call_builder.symbols_by_id)
+        is_symbol = in_symbols or (target_id not in self.dep_graph and "::" in target_id)
         impact_items: List[BlastRadiusItem] = []
         visited_nodes: Set[str] = {target_id}
         subgraph_node_ids: Set[str] = {target_id}
@@ -385,16 +426,16 @@ class GraphStore:
         target_name = target_id
         target_type = "symbol" if is_symbol else "file"
         
-        if is_symbol and self.call_builder and target_id in self.call_builder.symbols_by_id:
+        if in_symbols and self.call_builder:
             sym = self.call_builder.symbols_by_id[target_id]
             target_name = sym.name
             
             # BFS on reverse call graph (predecessors are callers)
-            queue = [(target_id, 0)]
+            queue = deque([(target_id, 0)])
             
             while queue:
-                curr_id, depth = queue.pop(0)
-                if depth >= max_depth:
+                curr_id, depth = queue.popleft()
+                if depth >= max_depth or not self.call_graph.has_node(curr_id):
                     continue
                 
                 # Predecessors in call graph are the callers
@@ -432,19 +473,22 @@ class GraphStore:
                         )
                         queue.append((caller_id, depth + 1))
         
-        elif not is_symbol and target_id in self.dep_graph:
-            target_name = os.path.basename(target_id)
+        elif target_id in self.dep_graph:
+            node_data = self.dep_graph.nodes.get(target_id, {})
+            is_ext_target = node_data.get("node_type") == "external_package"
+            target_name = node_data.get("label", target_id) if is_ext_target else os.path.basename(target_id)
+            if is_ext_target:
+                target_type = "external_package"
             
             # BFS on reverse dependency graph (predecessors are importing files)
-            queue = [(target_id, 0)]
+            queue = deque([(target_id, 0)])
             
             while queue:
-                curr_id, depth = queue.pop(0)
-                if depth >= max_depth:
+                curr_id, depth = queue.popleft()
+                if depth >= max_depth or not self.dep_graph.has_node(curr_id):
                     continue
                 
                 for dependant_file in self.dep_graph.predecessors(curr_id):
-                    edge_data = self.dep_graph[dependant_file][curr_id]
                     subgraph_edges.append(
                         ReactFlowEdge(
                             id=f"blast_e::{dependant_file}->{curr_id}",
@@ -476,7 +520,7 @@ class GraphStore:
         # Build subgraph nodes
         subgraph_nodes: List[ReactFlowNode] = []
         for nid in subgraph_node_ids:
-            if "::" in nid and self.call_builder and nid in self.call_builder.symbols_by_id:
+            if self.call_builder and nid in self.call_builder.symbols_by_id:
                 s = self.call_builder.symbols_by_id[nid]
                 subgraph_nodes.append(
                     ReactFlowNode(
@@ -507,6 +551,23 @@ class GraphStore:
                             "relativePath": fast.relative_path,
                             "language": fast.language,
                             "lineCount": fast.line_count,
+                            "isTarget": nid == target_id,
+                        },
+                    )
+                )
+            elif self.dep_graph.has_node(nid):
+                ndata = self.dep_graph.nodes[nid]
+                subgraph_nodes.append(
+                    ReactFlowNode(
+                        id=nid,
+                        type="fileNode",
+                        data={
+                            "id": nid,
+                            "label": ndata.get("label", nid),
+                            "relativePath": ndata.get("relative_path", nid),
+                            "language": ndata.get("language", "external"),
+                            "lineCount": ndata.get("line_count", 0),
+                            "isExternal": ndata.get("node_type") == "external_package",
                             "isTarget": nid == target_id,
                         },
                     )
