@@ -5,11 +5,12 @@ from app.analysis.api_lifecycle import ApiLifecycleAnalyzer
 from app.analysis.dependency_analyzer import DependencyAnalyzer
 from app.analysis.repo_diff import RepoDiffEngine
 from app.analysis.code_reviewer import CodeReviewerEngine
+from app.config import settings
 from app.scanner import RepoScanner
 
 
 def test_timeline_engine():
-    fixture_dir = r"D:\Nous\backend\tests\fixtures\python_project"
+    fixture_dir = str((settings.FIXTURES_DIR / "python_project").resolve())
     engine = TimelineEngine(fixture_dir)
     report = engine.analyze_timeline(max_commits=10)
     assert report.total_commits >= 1
@@ -18,7 +19,7 @@ def test_timeline_engine():
 
 
 def test_api_lifecycle_and_code_review():
-    fixture_dir = r"D:\Nous\backend\tests\fixtures\python_project"
+    fixture_dir = str((settings.FIXTURES_DIR / "python_project").resolve())
     scanner = RepoScanner(fixture_dir)
     scanner.scan_and_index()
 
@@ -48,7 +49,7 @@ def test_dependency_analyzer(tmp_path):
 
 
 def test_repo_diff_engine():
-    fixture_dir = r"D:\Nous\backend\tests\fixtures\python_project"
+    fixture_dir = str((settings.FIXTURES_DIR / "python_project").resolve())
     engine = RepoDiffEngine(fixture_dir)
     diff = engine.compare()
     assert diff.base_ref == "HEAD~1"
