@@ -47,9 +47,9 @@ export const ImpactRadarCanvas: React.FC<ImpactRadarCanvasProps> = ({
   const centerY = height / 2;
 
   // Radar concentric radii
-  const r1 = 115; // Tier 1: Direct Callers
-  const r2 = 195; // Tier 2: Transitive Cascades
-  const r3 = 260; // Tier 3: Ingress Routes
+  const r1 = 96; // Tier 1: Direct Callers
+  const r2 = 158; // Tier 2: Transitive Cascades
+  const r3 = 216; // Tier 3: Ingress Routes
 
   // Calculate radar positions
   const tier1Positions: PositionedNode[] = useMemo(() => {
