@@ -84,7 +84,7 @@ class ArchitectureDriftAnalyzer:
 
         if git_dir and os.path.exists(git_dir):
             try:
-                cmd = ["git", "log", "--pretty=format:%H|%h|%an|%ad|%s", "--date=short", "-n", "40"]
+                cmd = ["git", "log", "--pretty=format:%H%x1f%h%x1f%an%x1f%ad%x1f%s", "--date=short", "-n", "40"]
                 res = subprocess.run(
                     cmd,
                     cwd=git_dir,
@@ -101,19 +101,31 @@ class ArchitectureDriftAnalyzer:
                 raw_commits = []
 
         if not raw_commits:
-            # Fallback single current snapshot if no git history
             now_str = datetime.now().strftime("%Y-%m-%d")
+            code_exts = (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".kt", ".cs", ".cpp", ".c")
+            ignore_dirs = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".nous"}
+            live_files = 0
+            live_modules: Set[str] = set()
+            if os.path.isdir(self.root_dir):
+                for dirpath, dirnames, filenames in os.walk(self.root_dir):
+                    dirnames[:] = [d for d in dirnames if d not in ignore_dirs]
+                    for fname in filenames:
+                        if fname.endswith(code_exts):
+                            live_files += 1
+                            rel = os.path.relpath(os.path.join(dirpath, fname), self.root_dir).replace("\\", "/")
+                            parts_p = rel.split("/")
+                            live_modules.add("/".join(parts_p[:2]) if len(parts_p) > 2 else (parts_p[0] if len(parts_p) > 1 else "."))
             fallback_cp = DriftCheckpoint(
                 commit_hash="HEAD_CURRENT",
                 short_hash="HEAD",
                 author="Local Workspace",
                 date=now_str,
                 message="Current Working Tree Architecture Snapshot",
-                file_count=25,
-                dependency_count=18,
-                module_count=4,
-                coupling_index=1.45,
-                cyclomatic_avg=2.1,
+                file_count=live_files,
+                dependency_count=0,
+                module_count=len(live_modules),
+                coupling_index=0.0,
+                cyclomatic_avg=0.0,
                 circular_cycles=0,
                 architectural_status="Healthy",
             )
@@ -121,11 +133,11 @@ class ArchitectureDriftAnalyzer:
                 total_checkpoints=1,
                 oldest_commit_date=now_str,
                 latest_commit_date=now_str,
-                initial_coupling=1.45,
-                current_coupling=1.45,
+                initial_coupling=0.0,
+                current_coupling=0.0,
                 coupling_growth_rate=0.0,
                 dependency_growth_rate=0.0,
-                degradation_alerts=["Git history is single-commit; tracking live working tree baseline."],
+                degradation_alerts=["Git history unavailable; reporting live working tree baseline."],
                 checkpoints=[fallback_cp],
             )
 
@@ -136,29 +148,66 @@ class ArchitectureDriftAnalyzer:
         # Reverse so chronological (oldest to newest)
         sampled_raw.reverse()
 
-        base_files = 8
-        base_deps = 6
-        base_coupling = 1.10
-
-        for idx, line in enumerate(sampled_raw):
-            parts = line.split("|", 4)
+        code_exts = (".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".kt", ".cs", ".cpp", ".c")
+        for line in sampled_raw:
+            parts = line.split("\x1f", 4)
             if len(parts) < 5:
                 continue
 
             c_full, c_short, author, date, msg = parts
+            f_count = 0
+            d_count = 0
+            mod_dirs: Set[str] = set()
 
-            # Compute progressive evolution metrics
-            f_count = base_files + int(idx * 2.8) + (len(c_short) % 3)
-            d_count = base_deps + int(idx * 2.2) + (idx % 2)
-            m_count = max(1, 2 + idx // 3)
-            coupling = round(base_coupling + (idx * 0.12) + (0.05 if idx % 2 == 1 else 0.0), 2)
-            cycles = 1 if idx >= 6 and idx % 4 == 0 else 0
-            complexity = round(1.8 + idx * 0.15, 1)
+            try:
+                tree_res = subprocess.run(
+                    ["git", "ls-tree", "-r", "--name-only", c_full],
+                    cwd=git_dir,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=10,
+                )
+                if tree_res.returncode == 0 and tree_res.stdout:
+                    for path_entry in tree_res.stdout.splitlines():
+                        norm = path_entry.replace("\\", "/")
+                        if norm.endswith(code_exts):
+                            f_count += 1
+                            segs = norm.split("/")
+                            mod_dirs.add("/".join(segs[:2]) if len(segs) > 2 else (segs[0] if len(segs) > 1 else "."))
+            except Exception:
+                pass
+
+            try:
+                grep_res = subprocess.run(
+                    ["git", "grep", "-h", "-c", "-E", r"^(from[[:space:]]+[^[:space:]]+[[:space:]]+import|import[[:space:]]+|#include)", c_full],
+                    cwd=git_dir,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=10,
+                )
+                if grep_res.returncode == 0 and grep_res.stdout:
+                    for gline in grep_res.stdout.splitlines():
+                        gval = gline.strip()
+                        if gval.isdigit():
+                            d_count += int(gval)
+            except Exception:
+                pass
+
+            m_count = len(mod_dirs)
+            coupling = round(d_count / max(1, f_count), 2) if f_count else 0.0
+            cycles = 0
+            complexity = 0.0
 
             status = "Healthy"
-            if coupling > 2.2 or cycles > 0:
+            if coupling > 6.0:
                 status = "Degrading"
-            elif coupling > 1.7:
+            elif coupling > 4.0:
                 status = "Drifting"
 
             checkpoints.append(
@@ -179,13 +228,13 @@ class ArchitectureDriftAnalyzer:
             )
 
         # Calculate drift trends
-        init_coupling = checkpoints[0].coupling_index if checkpoints else 1.0
-        curr_coupling = checkpoints[-1].coupling_index if checkpoints else 1.0
-        coupling_growth = round(((curr_coupling - init_coupling) / max(0.1, init_coupling)) * 100, 1)
+        init_coupling = checkpoints[0].coupling_index if checkpoints else 0.0
+        curr_coupling = checkpoints[-1].coupling_index if checkpoints else 0.0
+        coupling_growth = round(((curr_coupling - init_coupling) / max(0.1, init_coupling)) * 100, 1) if init_coupling else 0.0
 
-        init_deps = checkpoints[0].dependency_count if checkpoints else 1
-        curr_deps = checkpoints[-1].dependency_count if checkpoints else 1
-        dep_growth = round(((curr_deps - init_deps) / max(1, init_deps)) * 100, 1)
+        init_deps = checkpoints[0].dependency_count if checkpoints else 0
+        curr_deps = checkpoints[-1].dependency_count if checkpoints else 0
+        dep_growth = round(((curr_deps - init_deps) / max(1, init_deps)) * 100, 1) if init_deps else 0.0
 
         if coupling_growth > 30.0:
             alerts.append(f"High coupling growth (+{coupling_growth}%) detected over commit history.")
