@@ -40,18 +40,51 @@ export const ImpactSimulatorModal: React.FC<ImpactSimulatorModalProps> = ({
   const [simulating, setSimulating] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      setLoading(true);
-      fetchSimulationTargets()
-        .then((res) => {
-          setTargets(res);
-          if (res?.functions?.length) {
-            setSelectedTargetId(res.functions[0].id);
-          }
-        })
-        .catch((err) => console.error('Failed to load simulation targets:', err))
-        .finally(() => setLoading(false));
-    }
+    if (!isOpen) return;
+    let cancelled = false;
+    setLoading(true);
+    fetchSimulationTargets()
+      .then((res) => {
+        if (cancelled) return;
+        setTargets(res);
+        setResult(null);
+        if (targetType === 'class' && res?.classes?.length) {
+          setSelectedTargetId(res.classes[0].id);
+        } else if (targetType === 'file' && res?.files?.length) {
+          setSelectedTargetId(res.files[0].id);
+        } else if (targetType === 'module' && res?.modules?.length) {
+          setSelectedTargetId(res.modules[0].id);
+        } else if (res?.functions?.length) {
+          setTargetType('function');
+          setSimulationType('function_delete');
+          setSelectedTargetId(res.functions[0].id);
+        } else if (res?.classes?.length) {
+          setTargetType('class');
+          setSimulationType('class_delete');
+          setSelectedTargetId(res.classes[0].id);
+        } else if (res?.files?.length) {
+          setTargetType('file');
+          setSimulationType('file_move');
+          setSelectedTargetId(res.files[0].id);
+        } else if (res?.modules?.length) {
+          setTargetType('module');
+          setSimulationType('module_delete');
+          setSelectedTargetId(res.modules[0].id);
+        } else {
+          setSelectedTargetId('');
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error('Failed to load simulation targets:', err);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, currentRepoPath]);
 
   // Update default simulation type when target type changes

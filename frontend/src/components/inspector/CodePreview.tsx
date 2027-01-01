@@ -30,6 +30,7 @@ export const CodePreview: React.FC<CodePreviewProps> = ({
 
   useEffect(() => {
     if (codeRef.current) {
+      codeRef.current.textContent = content;
       Prism.highlightElement(codeRef.current);
     }
   }, [content, prismLang]);
@@ -58,7 +59,11 @@ export const CodePreview: React.FC<CodePreviewProps> = ({
         {/* Code Content Column */}
         <div className="p-3 flex-1 overflow-x-auto">
           <pre className="!m-0 !p-0 !bg-transparent font-mono leading-5">
-            <code ref={codeRef} className={`language-${prismLang}`}>
+            <code
+              key={`${prismLang}:${content}`}
+              ref={codeRef}
+              className={`language-${prismLang}`}
+            >
               {content}
             </code>
           </pre>

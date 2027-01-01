@@ -37,12 +37,13 @@ export const DialogShell: React.FC<DialogShellProps> = ({
   }, [isOpen]);
 
   useEffect(() => {
+    if (!isOpen) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
     const handleNativeClose = () => onCloseRef.current();
     dialog.addEventListener('close', handleNativeClose);
     return () => dialog.removeEventListener('close', handleNativeClose);
-  }, []);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

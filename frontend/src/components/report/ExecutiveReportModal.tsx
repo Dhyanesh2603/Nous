@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { fetchExecutiveReport } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 import type { ExecutiveAuditReportResponse } from '../../types';
 
 interface ExecutiveReportModalProps {
@@ -51,11 +52,13 @@ export const ExecutiveReportModal: React.FC<ExecutiveReportModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleCopyMarkdown = () => {
+  const handleCopyMarkdown = async () => {
     if (!report) return;
-    navigator.clipboard.writeText(report.full_markdown_report);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const ok = await copyToClipboard(report.full_markdown_report);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   const handleDownloadMarkdown = () => {

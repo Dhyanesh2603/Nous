@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type {
   GraphStructureResponse,
   GraphNodeData,
@@ -138,20 +138,21 @@ export function App() {
   const [blastRadiusData, setBlastRadiusData] = useState<BlastRadiusResponse | null>(null);
   const [status, setStatus] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const prevRepoPathRef = useRef<string | undefined>(undefined);
 
   // Load graph structure from backend
-  const loadGraph = useCallback(async (mode: ViewMode = viewMode) => {
+  const loadGraph = useCallback(async (mode: ViewMode) => {
     setIsLoading(true);
     try {
       const statusRes = await fetchIngestStatus();
-      setStatus((prev: any) => {
-        if (prev?.current_repo_path && prev.current_repo_path !== statusRes?.current_repo_path) {
-          setSelectedNode(null);
-          setBlastRadiusData(null);
-        }
-        return statusRes;
-      });
-      if (statusRes && statusRes.is_loaded && statusRes.current_repo_path && statusRes.files_count > 0) {
+      const nextRepoPath = statusRes?.current_repo_path;
+      if (prevRepoPathRef.current && prevRepoPathRef.current !== nextRepoPath) {
+        setSelectedNode(null);
+        setBlastRadiusData(null);
+      }
+      prevRepoPathRef.current = nextRepoPath;
+      setStatus(statusRes);
+      if (statusRes && statusRes.is_loaded && nextRepoPath && statusRes.files_count > 0) {
         const data = await fetchGraphStructure(mode);
         setGraphData(data);
       } else {
@@ -165,15 +166,19 @@ export function App() {
     } finally {
       setIsLoading(false);
     }
-  }, [viewMode]);
+  }, []);
 
-  // Initial load
+  // Load graph when view mode changes (and on initial mount)
   useEffect(() => {
-    loadGraph();
+    loadGraph(viewMode);
+  }, [loadGraph, viewMode]);
+
+  // Initial samples load (once on mount)
+  useEffect(() => {
     fetchSamples()
       .then((res) => setSamples(res.samples))
       .catch((err) => console.error('Failed to load sample repos:', err));
-  }, [loadGraph]);
+  }, []);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -235,7 +240,6 @@ export function App() {
   const handleViewModeChange = (mode: ViewMode) => {
     setViewMode(mode);
     setBlastRadiusData(null);
-    loadGraph(mode);
   };
 
   const handleNodeClick = (nodeData: GraphNodeData) => {
@@ -434,14 +438,14 @@ export function App() {
         onIngestSuccess={() => {
           setHasEnteredProject(true);
           setActiveWorkspace('pulse');
-          loadGraph();
+          loadGraph(viewMode);
         }}
         samples={samples}
         currentLoadedPath={status?.is_loaded ? status?.current_repo_path : null}
         onResumeSession={() => {
           setHasEnteredProject(true);
           setActiveWorkspace('pulse');
-          loadGraph();
+          loadGraph(viewMode);
         }}
         theme={theme}
         onToggleTheme={toggleTheme}
@@ -479,7 +483,7 @@ export function App() {
             onIngestSuccess={() => {
               setHasEnteredProject(true);
               setActiveWorkspace('pulse');
-              loadGraph();
+              loadGraph(viewMode);
             }}
             samples={samples}
             currentLoadedPath={null}
@@ -568,7 +572,7 @@ export function App() {
             <NodeInspector
               node={selectedNode}
               onClose={() => setSelectedNode(null)}
-              onCalculateBlastRadius={(nodeId) => handleCalculateBlastRadius(nodeId, 'file')}
+              onCalculateBlastRadius={(nodeId, nodeType = 'file') => handleCalculateBlastRadius(nodeId, nodeType)}
               onTraceSequence={handleTraceSequence}
               onAskArchitectAI={(nodeId, label) =>
                 handleOpenArchitectAI(nodeId, `Explain the architectural role and dependencies of ${label}`)
@@ -584,6 +588,7 @@ export function App() {
 
         {/* Analytics Left Drawer */}
         <AnalyticsDrawer
+          key={`analytics-${status?.current_repo_path || 'none'}`}
           isOpen={isAnalyticsOpen}
           onClose={() => setIsAnalyticsOpen(false)}
           onSelectSymbol={(symId) => {
@@ -629,6 +634,7 @@ export function App() {
 
         {/* Sequence Diagram Modal */}
         <SequenceModal
+          key={`seq-${status?.current_repo_path || 'none'}`}
           isOpen={isSequenceOpen}
           onClose={() => {
             setIsSequenceOpen(false);
@@ -639,12 +645,14 @@ export function App() {
 
         {/* Architecture Rules Linter Modal */}
         <RulesModal
+          key={`rules-${status?.current_repo_path || 'none'}`}
           isOpen={isRulesOpen}
           onClose={() => setIsRulesOpen(false)}
         />
 
         {/* AST Duplicate Code & Clones Modal */}
         <ClonesModal
+          key={`clones-${status?.current_repo_path || 'none'}`}
           isOpen={isClonesOpen}
           onClose={() => setIsClonesOpen(false)}
         />
@@ -707,6 +715,7 @@ export function App() {
 
         {/* Dead Code & Unused Logic Modal */}
         <DeadCodeModal
+          key={`deadcode-${status?.current_repo_path || 'none'}`}
           isOpen={isDeadCodeOpen}
           onClose={() => setIsDeadCodeOpen(false)}
           onSelectSymbol={(symId) => {
@@ -728,6 +737,7 @@ export function App() {
 
         {/* Data Flow Analysis Modal */}
         <DataFlowModal
+          key={`dataflow-${status?.current_repo_path || 'none'}`}
           isOpen={isDataFlowOpen}
           onClose={() => setIsDataFlowOpen(false)}
           onSelectSymbol={(symId) => {
@@ -865,6 +875,7 @@ export function App() {
 
         {/* Architect AI (Graph-RAG Engine) Assistant Modal */}
         <ArchitectAIModal
+          key={`architect-${status?.current_repo_path || 'none'}`}
           isOpen={isArchitectAIOpen}
           onClose={() => {
             setIsArchitectAIOpen(false);
@@ -885,6 +896,7 @@ export function App() {
 
         {/* Ripple Effect & Failure Cascade Simulator Modal */}
         <RippleSimulatorModal
+          key={`ripple-${status?.current_repo_path || 'none'}`}
           isOpen={isRippleOpen}
           onClose={() => {
             setIsRippleOpen(false);
@@ -904,6 +916,7 @@ export function App() {
 
         {/* Code Archaeology & Intent Forensics Modal */}
         <ArchaeologyModal
+          key={`arch-${status?.current_repo_path || 'none'}`}
           isOpen={isArchaeologyOpen}
           onClose={() => {
             setIsArchaeologyOpen(false);
@@ -917,7 +930,7 @@ export function App() {
           isOpen={isIngestModalOpen}
           onClose={() => setIsIngestModalOpen(false)}
           onSuccess={() => {
-            loadGraph();
+            loadGraph(viewMode);
           }}
           samples={samples}
           initialTab={ingestModalTab}

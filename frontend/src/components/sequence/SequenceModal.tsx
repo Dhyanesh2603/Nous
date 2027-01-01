@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { SequenceDiagramResponse } from '../../types';
 import { getSequenceDiagram } from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface SequenceModalProps {
   isOpen: boolean;
@@ -50,11 +51,13 @@ export const SequenceModal: React.FC<SequenceModalProps> = ({
     }
   };
 
-  const handleCopyMermaid = () => {
+  const handleCopyMermaid = async () => {
     if (sequenceData?.mermaid_markdown) {
-      navigator.clipboard.writeText(sequenceData.mermaid_markdown);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const ok = await copyToClipboard(sequenceData.mermaid_markdown);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     }
   };
 
