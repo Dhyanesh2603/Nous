@@ -56,7 +56,14 @@ class LegacyFlagDetector:
 
     def scan_file(self, file_path: str, repo_root: str = ".") -> List[LegacyFlagItem]:
         findings: List[LegacyFlagItem] = []
-        full_path = file_path if os.path.isabs(file_path) else os.path.join(repo_root, file_path)
+        root_real = os.path.realpath(repo_root)
+        raw_full = file_path if os.path.isabs(file_path) else os.path.join(root_real, file_path)
+        full_path = os.path.realpath(raw_full)
+        try:
+            if os.path.commonpath([root_real, full_path]) != root_real:
+                return findings
+        except ValueError:
+            return findings
 
         if not os.path.exists(full_path) or os.path.isdir(full_path):
             return findings
@@ -113,12 +120,26 @@ class ArchaeologyEngine:
     def __init__(self, scanner: Optional[RepoScanner] = None, llm_client: Optional[LLMClient] = None):
         self.scanner = scanner
         self.root_dir = scanner.root_dir if scanner else "."
+        if scanner:
+            self.base_dir = (
+                getattr(scanner, "base_dir", None)
+                or (os.path.dirname(self.root_dir) if os.path.isfile(self.root_dir) else self.root_dir)
+            )
+        else:
+            self.base_dir = "."
         self.llm_client = llm_client or LLMClient()
         self.detector = LegacyFlagDetector()
 
     def investigate(self, target_file: str, symbol_name: Optional[str] = None) -> ArchaeologyResponse:
-        full_path = os.path.join(self.root_dir, target_file) if not os.path.isabs(target_file) else target_file
-        rel_path = os.path.relpath(full_path, self.root_dir).replace("\\", "/")
+        root_real = os.path.realpath(self.base_dir)
+        raw_full = os.path.join(root_real, target_file) if not os.path.isabs(target_file) else target_file
+        full_path = os.path.realpath(raw_full)
+        try:
+            if os.path.commonpath([root_real, full_path]) != root_real:
+                raise ValueError(f"Target file path escapes repository root: {target_file}")
+        except ValueError as exc:
+            raise ValueError(f"Target file path escapes repository root: {target_file}") from exc
+        rel_path = os.path.relpath(full_path, root_real).replace("\\", "/")
 
         # 1. Mine git history for target file
         commits = self._mine_git_history(rel_path)
@@ -128,7 +149,7 @@ class ArchaeologyEngine:
         total_revisions = len(commits)
 
         # 2. Scan for legacy flags in file
-        legacy_flags = self.detector.scan_file(full_path, self.root_dir)
+        legacy_flags = self.detector.scan_file(full_path, root_real)
 
         # 3. Determine risk level
         crit_flags = sum(1 for f in legacy_flags if f.severity in ("critical", "high"))
@@ -169,14 +190,22 @@ class ArchaeologyEngine:
 
     def _mine_git_history(self, rel_path: str) -> List[CommitInfo]:
         commits: List[CommitInfo] = []
+        root_real = os.path.realpath(self.base_dir)
+        target_real = os.path.realpath(os.path.join(root_real, rel_path))
+        try:
+            if not rel_path or os.path.commonpath([root_real, target_real]) != root_real:
+                return commits
+        except ValueError:
+            return commits
+        safe_rel = os.path.relpath(target_real, root_real).replace("\\", "/")
         try:
             cmd = [
                 "git", "log", "--follow", "--pretty=format:%H|||%h|||%an|||%ad|||%s",
-                "--date=iso", "-n", "30", "--", rel_path
+                "--date=iso", "-n", "30", "--", safe_rel
             ]
             res = subprocess.run(
                 cmd,
-                cwd=self.root_dir,
+                cwd=root_real,
                 capture_output=True,
                 text=True,
                 check=False,

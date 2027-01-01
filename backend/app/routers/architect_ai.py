@@ -1,3 +1,5 @@
+import os
+from pathlib import Path
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
@@ -7,6 +9,15 @@ from app.ai.llm_client import LLMClient
 from app.analysis.architect_ai import ArchitectAIEngine, ArchitectAIResponse
 
 router = APIRouter(prefix="/api/ai", tags=["Architect AI"])
+
+_ALLOWED_PROVIDERS = {"nvidia", "deepseek", "openai", "anthropic", "gemini"}
+
+
+def _reject_env_unsafe(value: str, field_name: str) -> str:
+    cleaned = value.strip()
+    if not cleaned or any(ch in cleaned for ch in ("\r", "\n", '"', "\x00")):
+        raise HTTPException(status_code=400, detail=f"Invalid characters in '{field_name}'.")
+    return cleaned
 
 
 class SetKeyRequest(BaseModel):
@@ -33,36 +44,47 @@ def get_ai_status():
 @router.post("/set-key")
 def configure_api_key(req: SetKeyRequest):
     """Dynamically sets an API key in-memory and saves it to local environment."""
+    provider = req.provider.strip().lower()
+    if provider not in _ALLOWED_PROVIDERS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported provider '{req.provider}'. Allowed: {sorted(_ALLOWED_PROVIDERS)}",
+        )
+    api_key = _reject_env_unsafe(req.api_key, "api_key")
+    model = _reject_env_unsafe(req.model, "model") if req.model is not None else None
+
     client = LLMClient()
-    client.set_api_key(req.provider, req.api_key)
-    
-    # Also save to .env in repository root
+    client.set_api_key(provider, api_key)
+
+    updates: Dict[str, str] = {}
+    key_var = "NVIDIA_API_KEY" if provider in ("nvidia", "deepseek") else f"{provider.upper()}_API_KEY"
+    updates[key_var] = api_key
+    if model and provider in ("nvidia", "deepseek"):
+        os.environ["NVIDIA_MODEL"] = model
+        updates["NVIDIA_MODEL"] = model
+
+    # Persist to .env in repository root
+    env_path = Path(__file__).resolve().parents[3] / ".env"
     try:
-        from pathlib import Path
-        env_path = Path("D:/Nous/.env")
-        lines = []
-        if env_path.exists():
-            lines = env_path.read_text(encoding="utf-8").splitlines()
-        key_var = "NVIDIA_API_KEY" if req.provider in ("nvidia", "deepseek") else f"{req.provider.upper()}_API_KEY"
-        
-        updated = False
-        new_lines = []
+        lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+        remaining = dict(updates)
+        new_lines: List[str] = []
         for line in lines:
-            if line.startswith(f"{key_var}="):
-                new_lines.append(f'{key_var}="{req.api_key.strip()}"')
-                updated = True
+            matched_var = next((var for var in remaining if line.startswith(f"{var}=")), None)
+            if matched_var:
+                new_lines.append(f'{matched_var}="{remaining.pop(matched_var)}"')
             else:
                 new_lines.append(line)
-        if not updated:
-            new_lines.append(f'{key_var}="{req.api_key.strip()}"')
+        for var, val in remaining.items():
+            new_lines.append(f'{var}="{val}"')
         env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
-    except Exception:
-        pass
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"API key updated in memory, but failed to persist to .env: {exc}")
 
     return {
         "status": "success",
-        "provider": req.provider,
-        "active_status": client.get_available_providers()
+        "provider": provider,
+        "active_status": client.get_available_providers(),
     }
 
 
