@@ -80,7 +80,7 @@ class TimelineEngine:
 
         git_dir = self._resolve_git_dir()
         if not git_dir:
-            return self._generate_synthetic_timeline()
+            return self._empty_timeline()
 
         try:
             # Query actual total commit count in repository
@@ -115,7 +115,7 @@ class TimelineEngine:
             ]
             res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", check=False, timeout=15)
             if res.returncode != 0:
-                return self._generate_synthetic_timeline()
+                return self._empty_timeline()
 
             lines = res.stdout.strip().split("\n")
             snapshots: List[TimelineCommitSnapshot] = []
@@ -182,7 +182,7 @@ class TimelineEngine:
                 idx += 1
 
             if not snapshots:
-                return self._generate_synthetic_timeline()
+                return self._empty_timeline()
 
             # Feature evolution breakdown
             features = self._detect_feature_milestones(snapshots)
@@ -201,7 +201,7 @@ class TimelineEngine:
 
         except Exception as e:
             print(f"[TimelineEngine] Error reading git timeline: {e}")
-            return self._generate_synthetic_timeline()
+            return self._empty_timeline()
 
     def _detect_feature_milestones(self, snapshots: List[TimelineCommitSnapshot]) -> List[FeatureEvolutionMilestone]:
         feature_defs = [
@@ -231,49 +231,6 @@ class TimelineEngine:
             )
 
         return milestones
-
-    def _generate_synthetic_timeline(self) -> RepositoryTimelineReport:
-        # Generates fallback timeline for non-git folders
-        snapshots = [
-            TimelineCommitSnapshot(
-                commit_sha="init_repo_bootstrap",
-                short_sha="v1.0",
-                author_name="Local Author",
-                commit_date="Initial Release",
-                message="Initial repository setup and bootstrap architecture",
-                files_changed_count=5,
-                lines_added=250,
-                lines_deleted=0,
-                cumulative_files_estimate=5,
-                architectural_impact="Feature Addition",
-                affected_modules=["core"],
-            ),
-            TimelineCommitSnapshot(
-                commit_sha="current_state_checkpoint",
-                short_sha="v1.1",
-                author_name="Local Author",
-                commit_date="Current State",
-                message="Active indexed codebase with modules and facts",
-                files_changed_count=12,
-                lines_added=450,
-                lines_deleted=30,
-                cumulative_files_estimate=12,
-                architectural_impact="Feature Addition",
-                affected_modules=["core", "api", "models"],
-            ),
-        ]
-
-        return RepositoryTimelineReport(
-            is_git_repo=False,
-            total_commits=len(snapshots),
-            first_commit_date="Initial",
-            latest_commit_date="Current",
-            timeline_snapshots=snapshots,
-            feature_milestones=[
-                FeatureEvolutionMilestone(feature_name="Architecture Layer", total_revisions=2, lifecycle_stage="Active"),
-                FeatureEvolutionMilestone(feature_name="Data Models", total_revisions=1, lifecycle_stage="Active"),
-            ],
-        )
 
     def _empty_timeline(self) -> RepositoryTimelineReport:
         return RepositoryTimelineReport(
