@@ -126,6 +126,20 @@ const TOOLS_CATALOG: ToolCardItem[] = [
 export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool }) => {
   const [activeCategory, setActiveCategory] = useState<CategoryKey>('all');
   const [search, setSearch] = useState('');
+  const searchRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const visibleTools = TOOLS_CATALOG.filter((t) => {
     const matchCat = activeCategory === 'all' || t.category === activeCategory;
@@ -138,6 +152,11 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
       t.tag.toLowerCase().includes(q)
     );
   });
+
+  const categoryCount = (catId: CategoryKey) =>
+    catId === 'all'
+      ? TOOLS_CATALOG.length
+      : TOOLS_CATALOG.filter((t) => t.category === catId).length;
 
   return (
     <div className="flex-1 min-w-0 min-h-0 overflow-y-auto nous-dot-grid">
@@ -164,22 +183,51 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
                 style={{ color: 'var(--accent-primary)' }}
               />
               <input
+                ref={searchRef}
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter tools (e.g. ripple, drift, security, clones, erd)..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && search) {
+                    e.stopPropagation();
+                    setSearch('');
+                  }
+                }}
+                placeholder="Filter tools (press / to focus)..."
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-default)',
                   color: 'var(--text-primary)',
                 }}
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border text-xs focus:outline-none focus:border-[var(--border-strong)]"
+                className="w-full pl-10 pr-16 py-2.5 rounded-lg border text-xs focus:outline-none focus:border-[var(--border-strong)]"
               />
+              {search ? (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear filter"
+                  style={{ color: 'var(--text-muted)' }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Clear
+                </button>
+              ) : (
+                <kbd
+                  style={{
+                    backgroundColor: 'var(--bg-inset)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-muted)',
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border text-[10px] font-mono"
+                >
+                  /
+                </kbd>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Category Filter Pills */}
+        {/* Category Filter Pills with Live Counts */}
         <div className="flex flex-wrap gap-2">
           {CATEGORIES.map((cat) => {
             const active = activeCategory === cat.id;
@@ -187,69 +235,99 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
               <button
                 key={cat.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setActiveCategory(cat.id)}
                 style={{
                   background: active ? 'var(--cta-bg)' : 'var(--bg-surface)',
                   borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                   color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
                 }}
-                className="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                className="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5"
               >
-                {cat.label}
+                <span>{cat.label}</span>
+                <span className="text-[10px] font-mono opacity-75">{categoryCount(cat.id)}</span>
               </button>
             );
           })}
         </div>
 
-        {/* High-Contrast Tool Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {visibleTools.map((tool) => {
-            const Icon = tool.icon;
-            return (
-              <button
-                key={tool.id}
-                type="button"
-                onClick={() => onOpenTool(tool.id)}
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-                className="p-4 rounded-xl border text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-all cursor-pointer flex items-start gap-3.5"
-              >
-                <div
+        {/* High-Contrast Tool Cards or Empty State */}
+        {visibleTools.length === 0 ? (
+          <div
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+            className="rounded-xl border p-8 text-center space-y-3"
+          >
+            <p className="text-sm font-medium">No tools match &ldquo;{search}&rdquo; in this category.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setActiveCategory('all');
+              }}
+              style={{
+                backgroundColor: 'var(--bg-inset)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-primary)',
+              }}
+              className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold hover:border-[var(--border-strong)] cursor-pointer"
+            >
+              Reset filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {visibleTools.map((tool) => {
+              const Icon = tool.icon;
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  onClick={() => onOpenTool(tool.id)}
                   style={{
-                    backgroundColor: 'var(--accent-primary-soft)',
-                    color: 'var(--accent-primary)',
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
                   }}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
+                  className="p-4 rounded-xl border text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-all cursor-pointer flex items-start gap-3.5"
                 >
-                  <Icon className="w-4 h-4" />
-                </div>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold truncate">{tool.name}</span>
-                    <span
-                      style={{
-                        backgroundColor: 'var(--bg-inset)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--accent-primary)',
-                      }}
-                      className="px-2 py-0.5 rounded border text-[10px] font-mono shrink-0"
-                    >
-                      {tool.tag}
-                    </span>
-                  </div>
-                  <p
-                    style={{ color: 'var(--text-secondary)' }}
-                    className="text-xs leading-relaxed line-clamp-2"
+                  <div
+                    style={{
+                      backgroundColor: 'var(--accent-primary-soft)',
+                      color: 'var(--accent-primary)',
+                    }}
+                    className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
                   >
-                    {tool.desc}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold truncate">{tool.name}</span>
+                      <span
+                        style={{
+                          backgroundColor: 'var(--bg-inset)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--accent-primary)',
+                        }}
+                        className="px-2 py-0.5 rounded border text-[10px] font-mono shrink-0"
+                      >
+                        {tool.tag}
+                      </span>
+                    </div>
+                    <p
+                      style={{ color: 'var(--text-secondary)' }}
+                      className="text-xs leading-relaxed line-clamp-2"
+                    >
+                      {tool.desc}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
