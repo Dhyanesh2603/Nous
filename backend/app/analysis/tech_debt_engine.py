@@ -116,7 +116,7 @@ class TechnicalDebtEngine:
         churn_items = []
         try:
             churn_report = self.scanner.git_analyzer.analyze()
-            churn_items = churn_report.metrics if hasattr(churn_report, "metrics") else []
+            churn_items = churn_report.files if hasattr(churn_report, "files") else []
         except Exception:
             churn_items = []
         critical_churn = [m for m in churn_items if getattr(m, "quadrant", "") == "critical_hotspot"]
