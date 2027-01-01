@@ -173,6 +173,16 @@ def _norm_path(p: str) -> str:
     return os.path.normpath(p).replace("\\", "/").lower()
 
 
+def _quote_dsl_value(value: str) -> str:
+    """Quote and escape a DSL filter value when it contains delimiters."""
+    if not value:
+        return '""'
+    if any(ch.isspace() or ch in '()"' for ch in value):
+        escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+    return value
+
+
 class CodebaseQAAgent:
     """Multi-step Retrieve -> Reason -> Respond agent grounded in Nous's retrieval stack."""
 
@@ -200,13 +210,17 @@ class CodebaseQAAgent:
 
     def _classify_intent(self, question: str) -> str:
         q = question.lower()
-        if any(kw in q for kw in _IMPACT_KEYWORDS):
+
+        def _matches_any(keywords: tuple[str, ...]) -> bool:
+            return any(re.search(rf"\b{re.escape(kw)}\b", q) for kw in keywords)
+
+        if _matches_any(_IMPACT_KEYWORDS):
             return "impact"
-        if any(kw in q for kw in _DEP_KEYWORDS):
+        if _matches_any(_DEP_KEYWORDS):
             return "dependencies"
-        if any(kw in q for kw in _FLOW_KEYWORDS):
+        if _matches_any(_FLOW_KEYWORDS):
             return "flow"
-        if any(kw in q for kw in _LOOKUP_KEYWORDS):
+        if _matches_any(_LOOKUP_KEYWORDS):
             return "lookup"
         return "general"
 
@@ -516,9 +530,25 @@ class CodebaseQAAgent:
                             if imp_s not in seen_files:
                                 seen_files[imp_s] = hop + 1
                                 fq.append((imp_s, hop + 1))
-                                rel_imp = os.path.relpath(
-                                    imp_s, self.graph_store.root_dir
-                                ).replace("\\", "/")
+                                try:
+                                    rel_imp = os.path.relpath(
+                                        imp_s, self.graph_store.root_dir
+                                    ).replace("\\", "/")
+                                except ValueError:
+                                    rel_imp = imp_s.replace("\\", "/")
+                                synthetic_doc_id = -(100000 + len(impacted))
+                                self._add_evidence(
+                                    evidence=evidence,
+                                    doc_id=synthetic_doc_id,
+                                    symbol_name=None,
+                                    symbol_kind="file",
+                                    relative_path=rel_imp,
+                                    start_line=1,
+                                    end_line=1,
+                                    score=round(0.7 ** (hop + 1), 4),
+                                    snippet=f"Imported dependency (hop {hop + 1})",
+                                    source_tool="blast_radius",
+                                )
                                 impacted.append(
                                     {
                                         "symbol_name": None,
@@ -691,11 +721,24 @@ class CodebaseQAAgent:
             logger.warning("[AgentQA] LLM synthesis failed, falling back: %s", exc)
             return None
 
+    @staticmethod
+    def _imports_target(rel_path: str) -> str:
+        norm = rel_path.replace("\\", "/")
+        base = os.path.basename(norm)
+        stem = os.path.splitext(base)[0]
+        if stem.lower() in ("__init__", "index"):
+            parent = os.path.dirname(norm)
+            if parent:
+                return norm
+        return stem
+
     def ask(
         self,
         question: str,
         max_steps: int = 5,
         use_llm: bool = True,
+        anchor_symbol_id: Optional[str] = None,
+        anchor_file_override: Optional[str] = None,
     ) -> AgentQAResponse:
         """Run the multi-step Retrieve -> Reason -> Respond Q&A loop."""
         t0 = time.perf_counter()
@@ -709,8 +752,10 @@ class CodebaseQAAgent:
         evidence: dict[int, CitedChunk] = {}
 
         anchor_sym: Optional[str] = sym_entities[0] if sym_entities else None
-        anchor_sym_id: Optional[str] = None
-        anchor_file: Optional[str] = file_entities[0] if file_entities else None
+        anchor_sym_id: Optional[str] = anchor_symbol_id
+        anchor_file: Optional[str] = anchor_file_override or (
+            file_entities[0] if file_entities else None
+        )
         anchor_file_path: Optional[str] = None
         anchor_label: Optional[str] = None
 
@@ -720,13 +765,51 @@ class CodebaseQAAgent:
         blast_hops: list[dict[str, Any]] = []
 
         # --- Step 1: Anchor Discovery ---
-        if intent == "dependencies" and anchor_file:
-            stem = os.path.splitext(os.path.basename(anchor_file))[0]
+        if anchor_sym_id and anchor_sym_id in sym_id_to_doc_id:
+            doc_id = sym_id_to_doc_id[anchor_sym_id]
+            doc = self.lexical_reader.get_document(doc_id)
+            if doc is not None:
+                anchor_sym = doc.get("symbol_name")
+                anchor_file = str(doc.get("relative_path") or "").replace("\\", "/") or anchor_file
+                anchor_file_path = doc.get("file_path")
+                s_line = int(doc.get("start_line", 1))
+                e_line = int(doc.get("end_line", 1))
+                snip = "\n".join(str(doc.get("content") or "").splitlines()[:5])
+                anchor_label = (
+                    f"{anchor_sym} ({anchor_file}:{s_line}-{e_line})"
+                    if anchor_sym
+                    else f"{anchor_file}:{s_line}-{e_line}"
+                )
+                self._add_evidence(
+                    evidence=evidence,
+                    doc_id=doc_id,
+                    symbol_name=anchor_sym,
+                    symbol_kind=doc.get("symbol_kind"),
+                    relative_path=anchor_file or "",
+                    start_line=s_line,
+                    end_line=e_line,
+                    score=1.0,
+                    snippet=snip,
+                    source_tool="dsl_search",
+                )
+                trace.append(
+                    RetrievalStep(
+                        step_num=len(trace) + 1,
+                        tool="dsl_search",
+                        query=f"symbol_id:{anchor_sym_id}",
+                        reason=f"Resolved exact symbol_id '{anchor_sym_id}'",
+                        num_hits=1,
+                        top_hits=[anchor_label],
+                        elapsed_ms=0.0,
+                    )
+                )
+        elif intent == "dependencies" and anchor_file:
+            imp_target = self._imports_target(anchor_file)
             imp_hits = self._run_dsl_step(
                 trace,
                 evidence,
-                f"imports:{stem}",
-                reason=f"Find all files and symbols importing '{stem}'",
+                f"imports:{_quote_dsl_value(imp_target)}",
+                reason=f"Find all files and symbols importing '{imp_target}'",
             )
             importers.extend(
                 f"{h.symbol_name} ({h.relative_path}:{h.start_line}-{h.end_line})"
@@ -739,7 +822,7 @@ class CodebaseQAAgent:
             sym_hits = self._run_dsl_step(
                 trace,
                 evidence,
-                f"func:{anchor_sym}",
+                f"func:{_quote_dsl_value(anchor_sym)}",
                 reason=f"Locate exact AST definition for symbol '{anchor_sym}'",
             )
             if sym_hits:
@@ -748,7 +831,11 @@ class CodebaseQAAgent:
                 anchor_sym_id = top.symbol_id
                 anchor_file = top.relative_path
                 anchor_file_path = top.file_path
-                anchor_label = f"{top.symbol_name} ({top.relative_path}:{top.start_line}-{top.end_line})"
+                anchor_label = (
+                    f"{top.symbol_name} ({top.relative_path}:{top.start_line}-{top.end_line})"
+                    if top.symbol_name
+                    else top.relative_path
+                )
             else:
                 hyb_hits = self._run_hybrid_step(
                     trace,
@@ -762,13 +849,16 @@ class CodebaseQAAgent:
                     anchor_sym_id = top.symbol_id
                     anchor_file = top.relative_path
                     anchor_file_path = top.file_path
-                    anchor_label = f"{top.symbol_name} ({top.relative_path}:{top.start_line}-{top.end_line})"
+                    anchor_label = (
+                        f"{top.symbol_name} ({top.relative_path}:{top.start_line}-{top.end_line})"
+                        if top.symbol_name
+                        else top.relative_path
+                    )
         elif anchor_file:
-            quoted_path = f'"{anchor_file}"' if any(c in anchor_file for c in " ()") else anchor_file
             file_hits = self._run_dsl_step(
                 trace,
                 evidence,
-                f"path:{quoted_path}",
+                f"path:{_quote_dsl_value(anchor_file)}",
                 reason=f"Locate AST chunks inside target file '{anchor_file}'",
             )
             if file_hits:
@@ -797,11 +887,7 @@ class CodebaseQAAgent:
                     else top.relative_path
                 )
 
-        anchor_stem = (
-            os.path.splitext(os.path.basename(anchor_file))[0]
-            if anchor_file
-            else None
-        )
+        anchor_imp_target = self._imports_target(anchor_file) if anchor_file else None
 
         # --- Steps 2..max_steps: Reason & Structural Follow-up Expansion ---
         if intent == "impact":
@@ -809,7 +895,7 @@ class CodebaseQAAgent:
                 caller_hits = self._run_dsl_step(
                     trace,
                     evidence,
-                    f"calls:{anchor_sym}",
+                    f"calls:{_quote_dsl_value(anchor_sym)}",
                     reason=f"Find direct callers of '{anchor_sym}' that may break",
                 )
                 callers.extend(
@@ -828,12 +914,12 @@ class CodebaseQAAgent:
                     reason=f"Compute transitive call-graph & import blast radius for '{anchor_sym or anchor_file}'",
                 )
 
-            if anchor_stem and len(trace) < max_steps:
+            if anchor_imp_target and len(trace) < max_steps:
                 imp_hits = self._run_dsl_step(
                     trace,
                     evidence,
-                    f"imports:{anchor_stem}",
-                    reason=f"Identify modules importing '{anchor_stem}'",
+                    f"imports:{_quote_dsl_value(anchor_imp_target)}",
+                    reason=f"Identify modules importing '{anchor_imp_target}'",
                 )
                 for h in imp_hits:
                     lbl = (
@@ -849,7 +935,7 @@ class CodebaseQAAgent:
                 callee_hits = self._run_dsl_step(
                     trace,
                     evidence,
-                    f"called_by:{anchor_sym}",
+                    f"called_by:{_quote_dsl_value(anchor_sym)}",
                     reason=f"Trace downstream callees invoked by '{anchor_sym}'",
                 )
                 callees.extend(
@@ -861,7 +947,7 @@ class CodebaseQAAgent:
                 caller_hits = self._run_dsl_step(
                     trace,
                     evidence,
-                    f"calls:{anchor_sym}",
+                    f"calls:{_quote_dsl_value(anchor_sym)}",
                     reason=f"Trace upstream callers invoking '{anchor_sym}'",
                 )
                 callers.extend(
@@ -886,14 +972,14 @@ class CodebaseQAAgent:
                 self._run_dsl_step(
                     trace,
                     evidence,
-                    f"path:{anchor_file}",
+                    f"path:{_quote_dsl_value(anchor_file)}",
                     reason=f"Retrieve definitions inside target module '{anchor_file}'",
                 )
             if anchor_sym and len(trace) < max_steps:
                 caller_hits = self._run_dsl_step(
                     trace,
                     evidence,
-                    f"calls:{anchor_sym}",
+                    f"calls:{_quote_dsl_value(anchor_sym)}",
                     reason=f"Find direct callers of '{anchor_sym}'",
                 )
                 callers.extend(
@@ -917,7 +1003,7 @@ class CodebaseQAAgent:
                 caller_hits = self._run_dsl_step(
                     trace,
                     evidence,
-                    f"calls:{anchor_sym}",
+                    f"calls:{_quote_dsl_value(anchor_sym)}",
                     reason=f"Gather usage sites calling '{anchor_sym}'",
                 )
                 callers.extend(
@@ -988,7 +1074,26 @@ class CodebaseQAAgent:
         use_llm: bool = False,
     ) -> AgentQAResponse:
         """Explain the ripple effect / blast radius of changing ``target_symbol_or_file``."""
+        target = target_symbol_or_file.strip()
+        resolved_sym_id: Optional[str] = None
+        if "::" in target:
+            _, _, sym_id_to_doc_id = self._collect_known_symbols_and_files()
+            if target in sym_id_to_doc_id:
+                resolved_sym_id = target
+            else:
+                norm_target = _norm_path(target)
+                for candidate_id in sym_id_to_doc_id:
+                    cand_norm = _norm_path(candidate_id)
+                    if cand_norm == norm_target or cand_norm.endswith("/" + norm_target):
+                        resolved_sym_id = candidate_id
+                        break
+
         question = (
             f"What would break if I make a {change_type} change to {target_symbol_or_file}?"
         )
-        return self.ask(question, max_steps=5, use_llm=use_llm)
+        return self.ask(
+            question,
+            max_steps=5,
+            use_llm=use_llm,
+            anchor_symbol_id=resolved_sym_id,
+        )
