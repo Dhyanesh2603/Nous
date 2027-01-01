@@ -38,12 +38,16 @@ class ModuleDetector:
             # Top-level directory name or 'root'
             module_key = rel_dir if rel_dir and rel_dir != "." else "root"
             
-            # If deeply nested, take top 1 or 2 levels for meaningful architectural modules
-            parts = [p for p in module_key.split("/") if p not in ("src", "app", "lib", ".")]
-            if parts:
-                mod_name = "/".join(parts[:2])
+            # Preserve leading container root so e.g. src/utils and lib/utils stay distinct
+            raw_parts = [p for p in module_key.split("/") if p and p != "."]
+            if not raw_parts:
+                mod_name = "root"
+            elif raw_parts[0] in ("src", "app", "lib"):
+                tail = [p for p in raw_parts[1:] if p not in ("src", "app", "lib")]
+                mod_name = "/".join([raw_parts[0], *tail[:2]]) if tail else raw_parts[0]
             else:
-                mod_name = module_key
+                parts = [p for p in raw_parts if p not in ("src", "app", "lib")]
+                mod_name = "/".join(parts[:2]) if parts else module_key
                 
             if mod_name not in dir_to_files:
                 dir_to_files[mod_name] = []

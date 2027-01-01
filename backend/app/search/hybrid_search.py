@@ -49,11 +49,14 @@ class HybridSearchEngine:
             return SearchResponse(query=query, total_matches=0, results=[])
 
         terms = [t for t in re.split(r"[\s_.:/\\]+", q) if t]
+        if not terms:
+            return SearchResponse(query=query, total_matches=0, results=[])
         
         # 1. Lexical Symbol Search
-        symbol_scores: Dict[str, Tuple[float, ASTSymbol, str]] = {}
+        symbol_scores: Dict[Tuple[str, int, int], Tuple[float, ASTSymbol, str]] = {}
         for sym in self.symbols:
-            if kind_filter and sym.kind.value != kind_filter:
+            sym_kind = sym.kind.value if hasattr(sym.kind, "value") else str(sym.kind)
+            if kind_filter and sym_kind != kind_filter:
                 continue
             
             s_name = sym.name.lower()
@@ -86,12 +89,12 @@ class HybridSearchEngine:
                 score += (matched_terms / len(terms)) * 20.0
 
             if score > 0:
-                symbol_scores[sym.id] = (score, sym, m_type)
+                symbol_scores[(sym.id, sym.start_line, sym.end_line)] = (score, sym, m_type)
 
         # 2. AST Chunk Content Search (BM25-style frequency scoring)
         chunk_scores: Dict[str, Tuple[float, CodeChunk]] = {}
         for chunk in self.chunks:
-            if kind_filter and chunk.symbol_kind and chunk.symbol_kind != kind_filter:
+            if kind_filter and chunk.symbol_kind != kind_filter:
                 continue
             
             c_text = chunk.content.lower()
@@ -116,25 +119,33 @@ class HybridSearchEngine:
             if c_score > 0:
                 chunk_scores[chunk.id] = (c_score, chunk)
 
+        # Compute true total match count across all unique matched symbol/chunk targets
+        all_matched_keys = set(symbol_scores.keys())
+        for _, chunk in chunk_scores.values():
+            if chunk.symbol_id:
+                all_matched_keys.add((chunk.symbol_id, chunk.start_line, chunk.end_line))
+            else:
+                all_matched_keys.add((chunk.file_path, chunk.start_line, chunk.end_line))
+
         # 3. Reciprocal Rank Fusion (RRF)
         # Sort symbol candidates
         ranked_symbols = sorted(symbol_scores.values(), key=lambda x: x[0], reverse=True)
         # Sort chunk candidates
         ranked_chunks = sorted(chunk_scores.values(), key=lambda x: x[0], reverse=True)
 
-        combined_map: Dict[str, SearchResultItem] = {}
+        combined_map: Dict[Tuple[str, int, int], SearchResultItem] = {}
         k = 60.0
 
         # Add symbol hits with RRF
         for rank, (raw_score, sym, m_type) in enumerate(ranked_symbols[:40]):
             rrf_score = 1.0 / (k + rank + 1)
-            node_id = sym.id
+            merge_key = (sym.id, sym.start_line, sym.end_line)
             rel_path = self.file_asts[sym.file_path].relative_path if sym.file_path in self.file_asts else sym.file_path
             
             snippet_lines = (sym.code_content or sym.signature or sym.name).splitlines()[:5]
             snippet = "\n".join(snippet_lines)
             
-            combined_map[node_id] = SearchResultItem(
+            combined_map[merge_key] = SearchResultItem(
                 id=sym.id,
                 symbol_name=sym.name,
                 symbol_kind=sym.kind.value if hasattr(sym.kind, "value") else str(sym.kind),
@@ -153,15 +164,19 @@ class HybridSearchEngine:
         for rank, (raw_score, chunk) in enumerate(ranked_chunks[:40]):
             rrf_score = 1.0 / (k + rank + 1)
             node_id = chunk.symbol_id or chunk.file_path
+            merge_key = (node_id, chunk.start_line, chunk.end_line)
             
             snippet_lines = chunk.content.splitlines()[:5]
             snippet = "\n".join(snippet_lines)
             
-            if node_id in combined_map:
+            if merge_key in combined_map:
                 # Merge and elevate score
-                combined_map[node_id].score += round((rrf_score * 100.0) + (raw_score * 0.5), 2)
+                combined_map[merge_key].score = round(
+                    combined_map[merge_key].score + (rrf_score * 100.0) + (raw_score * 0.5),
+                    2,
+                )
             else:
-                combined_map[node_id] = SearchResultItem(
+                combined_map[merge_key] = SearchResultItem(
                     id=chunk.id,
                     symbol_name=chunk.symbol_name,
                     symbol_kind=chunk.symbol_kind or "code_block",
@@ -177,10 +192,10 @@ class HybridSearchEngine:
                 )
 
         # Final ranked list
-        final_results = sorted(combined_map.values(), key=lambda x: x.score, reverse=True)[:limit]
+        final_results = sorted(combined_map.values(), key=lambda x: x.score, reverse=True)[: max(0, limit)]
 
         return SearchResponse(
             query=query,
-            total_matches=len(combined_map),
+            total_matches=len(all_matched_keys),
             results=final_results,
         )
