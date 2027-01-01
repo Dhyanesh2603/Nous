@@ -175,20 +175,25 @@ class AICopilotEngine:
 
         # 4. Database Models, SQL Tables & Entities
         elif any(w in q_lower for w in ("database", "db", "sql", "table", "model", "schema", "prisma", "entity", "orm")):
-            db_analyzer = getattr(self.scanner, "database_analyzer", None) or DatabaseAnalyzer(self.scanner.root_dir, self.scanner.file_asts)
+            db_analyzer = getattr(self.scanner, "database_analyzer", None) or DatabaseAnalyzer(self.scanner.root_dir)
             db_report = db_analyzer.analyze()
+            rels_by_source: Dict[str, List[Any]] = {}
+            for rel in getattr(db_report, "relationships", []):
+                rels_by_source.setdefault(rel.source_table, []).append(rel)
             md = f"### Database Architecture & Data Entities ({len(db_report.tables)} Tables / Models)\n\n"
 
             if db_report.tables:
                 for t in db_report.tables[:10]:
                     col_names = [c.name for c in t.columns[:4]]
                     cols_str = ", ".join(col_names) if col_names else "columns defined in AST"
-                    rel_f = os.path.relpath(t.file_path, self.scanner.root_dir).replace("\\", "/")
-                    md += f"#### Table: `{t.name}` ({t.model_type})\n"
+                    rel_f = t.relative_path.replace("\\", "/") if t.relative_path else os.path.relpath(t.file_path, self.scanner.root_dir).replace("\\", "/")
+                    md += f"#### Table: `{t.name}` ({t.schema_type})\n"
                     md += f"- **File**: `{rel_f}`\n"
                     md += f"- **Key Columns/Fields**: `{cols_str}`\n"
-                    if t.foreign_keys:
-                        md += f"- **Foreign Keys**: {', '.join([f'`{fk.from_column} -> {fk.to_table}.{fk.to_column}`' for fk in t.foreign_keys[:3]])}\n"
+                    table_rels = rels_by_source.get(t.name, [])
+                    if table_rels:
+                        fk_desc = [f"`{rel.foreign_key or 'id'} -> {rel.target_table}.{rel.references_key or 'id'}`" for rel in table_rels[:3]]
+                        md += f"- **Foreign Keys**: {', '.join(fk_desc)}\n"
                     md += "\n"
             else:
                 md += "No database tables or ORM models detected in the current index.\n"
@@ -197,24 +202,27 @@ class AICopilotEngine:
                 query=query,
                 summary=f"Identified {len(db_report.tables)} database entities and tables.",
                 markdown_response=md,
-                cited_files=[os.path.relpath(t.file_path, self.scanner.root_dir).replace("\\", "/") for t in db_report.tables[:6]],
+                cited_files=[
+                    (t.relative_path.replace("\\", "/") if t.relative_path else os.path.relpath(t.file_path, self.scanner.root_dir).replace("\\", "/"))
+                    for t in db_report.tables[:6]
+                ],
                 cited_symbols=[t.name for t in db_report.tables[:6]],
                 suggested_actions=["Open Database Schema Inspector", "View Data Flow"],
             )
 
         # 5. Security, SAST & Vulnerabilities
         elif any(w in q_lower for w in ("security", "vulnerability", "sast", "secret", "injection", "safe", "cve", "risk")):
-            sec_scanner = getattr(self.scanner, "security_scanner", None) or SecurityScanner(self.scanner.file_asts)
+            sec_scanner = getattr(self.scanner, "security_scanner", None) or SecurityScanner(self.scanner.root_dir)
             sec_report = sec_scanner.scan()
-            findings = sec_report.findings
+            findings = sec_report.vulnerabilities
             md = f"### Static Security & SAST Audit ({len(findings)} Findings)\n\n"
 
             if findings:
                 for f in findings[:8]:
                     md += f"#### [{f.severity.upper()}] `{f.title}`\n"
                     md += f"- **File**: `{f.relative_path}:{f.line_number}`\n"
-                    md += f"- **Description**: {f.description}\n"
-                    md += f"- **Recommendation**: {f.recommendation}\n\n"
+                    md += f"- **Category**: {f.category} (`{f.matched_snippet}`)\n"
+                    md += f"- **Remediation**: {f.remediation}\n\n"
             else:
                 md += "✅ No high-severity security vulnerabilities or hardcoded secrets detected!\n"
 
@@ -244,14 +252,14 @@ class AICopilotEngine:
 
         # 7. Testing Strategy & Advisor
         elif any(w in q_lower for w in ("test", "testing", "coverage", "unit test", "advisor", "qa")):
-            test_advisor = getattr(self.scanner, "test_advisor", None) or TestAdvisor(self.scanner.file_asts, self.scanner.graph_store)
+            test_advisor = getattr(self.scanner, "test_advisor", None) or TestAdvisor(self.scanner)
             test_report = test_advisor.analyze()
             candidates = test_report.untested_candidates
             md = f"### Automated Test Advisor & Coverage Recommendations\n\n"
-            md += f"- **Risk Index**: `{test_report.untested_risk_index}/100`\n"
+            md += f"- **Average Test Gap Score**: `{test_report.average_test_gap_score}/100`\n"
             md += f"- **Suggested Priority Functions to Test**:\n"
             for c in candidates[:6]:
-                md += f"  - **`{c.symbol_name}`** (`{c.relative_path}:{c.line_number}`) — *Complexity: {c.cyclomatic_complexity}, Callers: {c.caller_count}*\n"
+                md += f"  - **`{c.symbol_name}`** (`{c.relative_path}:{c.line_number}`) — *Complexity: {c.cyclomatic_complexity}, Callers: {c.in_degree_callers_count}*\n"
 
             return CopilotAnswer(
                 query=query,
