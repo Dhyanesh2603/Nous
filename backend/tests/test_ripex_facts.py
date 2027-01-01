@@ -3,15 +3,17 @@ import pytest
 from app.parsers.ripex_parser import RipExASTParser
 from app.parsers.factory import ParserFactory
 from app.facts.fact_extractor import FactExtractor
+from app.config import settings
 from app.facts.fact_store import FactStore
 from app.facts.fact_types import FactKind
 
 
+@pytest.mark.skipif(not RipExASTParser().is_available(), reason="RipEx binary not available on this platform")
 def test_ripex_parser_execution():
     parser = RipExASTParser()
     assert parser.is_available(), "ripex binary should be found and executable"
 
-    fixture_path = r"D:\Nous\backend\tests\fixtures\python_project\main.py"
+    fixture_path = str((settings.FIXTURES_DIR / "python_project" / "main.py").resolve())
     with open(fixture_path, "r", encoding="utf-8") as f:
         content = f.read()
 
@@ -23,6 +25,7 @@ def test_ripex_parser_execution():
     assert len(ast.calls) >= 5
 
 
+@pytest.mark.skipif(not RipExASTParser().is_available(), reason="RipEx binary not available on this platform")
 def test_ripex_multi_language_parsing():
     parser = RipExASTParser()
 
@@ -63,12 +66,13 @@ int calculate_sum(int a, int b) {
     assert len(c_ast.symbols) >= 1
 
 
+@pytest.mark.skipif(not RipExASTParser().is_available(), reason="RipEx binary not available on this platform")
 def test_fact_extraction_and_store():
     parser = RipExASTParser()
     extractor = FactExtractor()
     store = FactStore()
 
-    py_file = r"D:\Nous\backend\tests\fixtures\python_project\main.py"
+    py_file = str((settings.FIXTURES_DIR / "python_project" / "main.py").resolve())
     with open(py_file, "r", encoding="utf-8") as f:
         py_content = f.read()
 

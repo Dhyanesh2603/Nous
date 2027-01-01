@@ -1,5 +1,6 @@
 import os
 import pytest
+from app.config import settings
 from app.scanner import RepoScanner
 from app.analysis.time_machine import TimeMachineEngine
 from app.analysis.execution_playback import ExecutionPlaybackEngine
@@ -9,7 +10,7 @@ from app.analysis.migration_planner import MigrationPlannerEngine
 
 @pytest.fixture
 def python_scanner():
-    fixture_path = os.path.abspath(r"D:\Nous\backend\tests\fixtures\python_project")
+    fixture_path = str((settings.FIXTURES_DIR / "python_project").resolve())
     scanner = RepoScanner(fixture_path)
     scanner.scan_and_index()
     return scanner
