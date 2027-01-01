@@ -88,6 +88,7 @@ class GitChurnAnalyzer:
                 "added": 0,
                 "deleted": 0,
                 "authors": set(),
+                "author_counts": {},
                 "last_modified": None,
                 "complexity": total_cc,
             }
@@ -104,6 +105,7 @@ class GitChurnAnalyzer:
                     text=True,
                     encoding="utf-8",
                     errors="replace",
+                    check=False,
                     timeout=5,
                 )
                 if c_count_proc.returncode == 0 and c_count_proc.stdout.strip().isdigit():
@@ -112,23 +114,23 @@ class GitChurnAnalyzer:
                 pass
 
             try:
-                # Run git log with numstat
-                cmd = ["git", "-C", git_dir, "log", "--numstat", '--pretty=format:COMMIT:%H|%an|%ad', "--date=short", "-n", "100"]
-                proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", timeout=15)
+                # Run git log with numstat using ASCII unit separator
+                cmd = ["git", "-C", git_dir, "log", "--numstat", '--pretty=format:COMMIT:%H%x1f%an%x1f%ad', "--date=short", "-n", "100"]
+                proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", check=False, timeout=15)
                 
                 if proc.returncode == 0:
                     current_author = None
                     current_date = None
                     parsed_commits_count = 0
                     
-                    for line in proc.stdout.splitlines():
-                        line = line.strip()
+                    for raw_line in proc.stdout.splitlines():
+                        line = raw_line.strip()
                         if not line:
                             continue
                         
                         if line.startswith("COMMIT:"):
                             parsed_commits_count += 1
-                            parts = line[7:].split("|")
+                            parts = line[7:].split("\x1f")
                             current_author = parts[1] if len(parts) > 1 else "Unknown"
                             current_date = parts[2] if len(parts) > 2 else ""
                             all_authors.add(current_author)
@@ -137,19 +139,25 @@ class GitChurnAnalyzer:
                             numstat_parts = line.split("\t")
                             if len(numstat_parts) >= 3:
                                 added_str, deleted_str, raw_rel_path = numstat_parts[0], numstat_parts[1], numstat_parts[2]
-                                norm_rel = raw_rel_path.replace("\\", "/")
+                                norm_rel = raw_rel_path.replace("\\", "/").lstrip("./")
                                 
                                 added = int(added_str) if added_str.isdigit() else 0
                                 deleted = int(deleted_str) if deleted_str.isdigit() else 0
                                 
-                                # Match in file_stats by direct or suffix path
+                                # Match exact path or full path-segment suffix to avoid cross-file collisions
                                 for rel_key, f_entry in file_stats.items():
-                                    if rel_key == norm_rel or rel_key.endswith(norm_rel) or norm_rel.endswith(rel_key):
+                                    norm_key = rel_key.replace("\\", "/").lstrip("./")
+                                    if (
+                                        norm_key == norm_rel
+                                        or norm_key.endswith("/" + norm_rel)
+                                        or norm_rel.endswith("/" + norm_key)
+                                    ):
                                         f_entry["commits"] += 1
                                         f_entry["added"] += added
                                         f_entry["deleted"] += deleted
                                         if current_author:
                                             f_entry["authors"].add(current_author)
+                                            f_entry["author_counts"][current_author] = f_entry["author_counts"].get(current_author, 0) + 1
                                         if not f_entry["last_modified"] and current_date:
                                             f_entry["last_modified"] = current_date
                     
@@ -193,7 +201,12 @@ class GitChurnAnalyzer:
                 quadrant = "stable"
                 stable_count += 1
 
-            top_author = list(data["authors"])[0] if data["authors"] else None
+            author_counts = data.get("author_counts") or {}
+            top_author = (
+                max(author_counts.items(), key=lambda item: (item[1], item[0]))[0]
+                if author_counts
+                else (sorted(data["authors"])[0] if data["authors"] else None)
+            )
 
             metrics_list.append(
                 FileChurnMetric(
