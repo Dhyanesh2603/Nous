@@ -372,22 +372,43 @@ class IncrementalIndexer:
         self.factory = ParserFactory()
         self.chunker = ASTChunker(str(self.root_dir))
 
-    def _parse_and_chunk_files(self, rel_paths: list[str]) -> list[CodeChunk]:
-        """Parse and AST-chunk ONLY the specified relative file paths."""
+    def _parse_and_chunk_files(
+        self, rel_paths: list[str]
+    ) -> tuple[list[CodeChunk], list[str]]:
+        """Parse and AST-chunk ONLY the specified relative file paths.
+
+        Returns ``(chunks, failed_rel_paths)``. Falls back to the native
+        Tree-sitter / multi-language parser if RipEx fails on a file.
+        """
         chunks: list[CodeChunk] = []
+        failed: list[str] = []
         for rel_path in rel_paths:
-            abs_path = str((self.root_dir / rel_path).resolve())
+            abs_path = os.path.realpath(str(self.root_dir / rel_path))
             parser = self.factory.get_parser_for_file(abs_path)
             if parser is None:
                 continue
             try:
                 with open(abs_path, "r", encoding="utf-8", errors="replace") as fh:
                     content = fh.read()
-                ast = parser.parse_file(abs_path, rel_path, content)
+                try:
+                    ast = parser.parse_file(abs_path, rel_path, content)
+                except Exception as primary_exc:
+                    fallback = self.factory.get_fallback_parser_for_file(abs_path)
+                    if fallback is not None and fallback is not parser:
+                        logger.info(
+                            "Primary parser failed for %s (%s); falling back to %s",
+                            rel_path,
+                            primary_exc,
+                            type(fallback).__name__,
+                        )
+                        ast = fallback.parse_file(abs_path, rel_path, content)
+                    else:
+                        raise primary_exc
                 chunks.extend(self.chunker.chunk_file(ast))
             except Exception as exc:
                 logger.warning("Incremental parse failed for %s: %s", rel_path, exc)
-        return chunks
+                failed.append(rel_path)
+        return chunks, failed
 
     def update(
         self,
@@ -403,16 +424,19 @@ class IncrementalIndexer:
             # No existing index: perform an initial full build.
             empty_manifest = IndexManifest()
             changes = self.detector.detect_fs(self.root_dir, empty_manifest)
-            chunks = self._parse_and_chunk_files(changes.added)
+            chunks, failed_files = self._parse_and_chunk_files(changes.added)
+            fingerprints = dict(changes.current_fingerprints)
+            for rel_path in failed_files:
+                fingerprints.pop(rel_path, None)
             manifest, stats = writer.append_chunks_with_stats(
                 chunks,
-                file_fingerprints=changes.current_fingerprints,
+                file_fingerprints=fingerprints,
                 last_indexed_commit=changes.current_commit,
             )
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             report = IncrementalUpdateReport(
                 mode="full",
-                files_added=changes.added,
+                files_added=[p for p in changes.added if p not in set(failed_files)],
                 files_modified=[],
                 files_deleted=[],
                 files_unchanged=0,
@@ -472,17 +496,28 @@ class IncrementalIndexer:
             return report
 
         changed_files = changes.added + changes.modified
-        new_chunks = self._parse_and_chunk_files(changed_files)
+        new_chunks, failed_files = self._parse_and_chunk_files(changed_files)
+        failed_set = set(failed_files)
+
+        updated_fingerprints = dict(changes.current_fingerprints)
+        for rel_path in failed_set:
+            if rel_path in manifest.file_fingerprints:
+                updated_fingerprints[rel_path] = dict(manifest.file_fingerprints[rel_path])
+            else:
+                updated_fingerprints.pop(rel_path, None)
+
+        effective_added = [p for p in changes.added if p not in failed_set]
+        effective_modified = [p for p in changes.modified if p not in failed_set]
 
         replace_files: set[str] = set()
-        for rel_path in changes.modified + changes.deleted:
+        for rel_path in effective_modified + changes.deleted:
             replace_files.add(rel_path)
-            replace_files.add(str((self.root_dir / rel_path).resolve()))
+            replace_files.add(os.path.realpath(str(self.root_dir / rel_path)))
 
         updated_manifest, stats = writer.append_chunks_with_stats(
             new_chunks,
             replace_files=replace_files,
-            file_fingerprints=changes.current_fingerprints,
+            file_fingerprints=updated_fingerprints,
             last_indexed_commit=changes.current_commit,
         )
 
@@ -498,8 +533,8 @@ class IncrementalIndexer:
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         report = IncrementalUpdateReport(
             mode=changes.mode,
-            files_added=changes.added,
-            files_modified=changes.modified,
+            files_added=effective_added,
+            files_modified=effective_modified,
             files_deleted=changes.deleted,
             files_unchanged=changes.unchanged,
             docs_added=int(stats["docs_added"]),
@@ -546,11 +581,13 @@ class IncrementalWatcher:
         self.mode = mode
         self.auto_compact = auto_compact
         self._stop_event = threading.Event()
+        self._update_lock = threading.RLock()
         self._thread: Optional[threading.Thread] = None
 
     def poll_once(self) -> Optional[IncrementalUpdateReport]:
         """Run a single incremental check; invoke ``on_update`` if any files changed."""
-        report = self.indexer.update(mode=self.mode, auto_compact=self.auto_compact)
+        with self._update_lock:
+            report = self.indexer.update(mode=self.mode, auto_compact=self.auto_compact)
         if report.files_added or report.files_modified or report.files_deleted:
             if self.on_update is not None:
                 self.on_update(report)
