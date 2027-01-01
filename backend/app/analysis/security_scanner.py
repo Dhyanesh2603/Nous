@@ -79,7 +79,7 @@ SECRET_PATTERNS = [
 # 2. SQL INJECTION
 SQL_INJECTION_PATTERNS = [
     (
-        r"(?:(?:execute|raw|query)\s*\(\s*f['\"]|f['\"][^'\"]*(?:SELECT|INSERT|UPDATE|DELETE)|(?:query|sql)\s*=\s*f['\"][^'\"]*\{)",
+        r"(?:(?:execute|raw|query)\s*\(\s*f['\"][^'\"]*\{|(?:query|sql)\s*=\s*f['\"][^'\"]*\b(?:SELECT|INSERT|UPDATE|DELETE)\b[^'\"]*\{|f['\"][^'\"]*\b(?:SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^'\"]*\{)",
         "SQL Injection via F-String Interpolation",
         "critical",
         "Use parameterized SQL queries (e.g. cursor.execute(query, (param,))) instead of python f-strings.",
@@ -135,7 +135,7 @@ COMMAND_INJECTION_PATTERNS = [
 # 4. UNSAFE CODE EXECUTION
 UNSAFE_EXEC_PATTERNS = [
     (
-        r"\beval\s*\(",
+        r"(?<!\.)\beval\s*\(",
         "Unsafe eval() Execution",
         "critical",
         "Dynamic code evaluation allows arbitrary code execution. Use JSON.parse or ast.literal_eval.",
@@ -143,7 +143,7 @@ UNSAFE_EXEC_PATTERNS = [
         "A03:2021-Injection",
     ),
     (
-        r"\bexec\s*\(",
+        r"(?<!\.)\bexec\s*\(",
         "Unsafe Python exec() Execution",
         "critical",
         "Avoid executing dynamic python strings. Use safe dispatch tables or dedicated parsers.",
@@ -291,10 +291,17 @@ class SecurityScanner:
                 rel_path = os.path.relpath(file_path, self.root_dir).replace("\\", "/")
 
                 # Exclude test fixtures or docs from triggering false positive criticals
-                is_test_file = any(t in rel_path.lower() for t in ("test", "fixture", "mock", "spec"))
+                parts = rel_path.lower().split("/")
+                fname = parts[-1]
+                is_test_file = (
+                    any(p in ("test", "tests", "__tests__", "fixture", "fixtures", "mock", "mocks", "spec", "specs") for p in parts[:-1])
+                    or fname.startswith(("test_", "mock_"))
+                    or fname.endswith(("_test.py", "_test.go", ".test.ts", ".test.tsx", ".test.js", ".test.jsx", ".spec.ts", ".spec.tsx", ".spec.js", ".spec.jsx"))
+                )
 
                 ext = Path(filename).suffix.lower()
-                if ext not in (
+                is_env_file = filename == ".env" or filename.startswith(".env.")
+                if not is_env_file and ext not in (
                     ".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".json", ".env", ".yaml", ".yml"
                 ):
                     continue

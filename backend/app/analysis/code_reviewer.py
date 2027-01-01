@@ -54,7 +54,7 @@ class CodeReviewerEngine:
             
             # Check 1: Overly complex or large functions (> 50 lines)
             for sym in ast.symbols:
-                if sym.kind in ("function", "method"):
+                if sym.kind in ("function", "method", "async_function"):
                     lines_span = sym.end_line - sym.start_line
                     if lines_span > 60:
                         findings.append(

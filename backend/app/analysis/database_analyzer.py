@@ -1,7 +1,7 @@
 import os
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Tuple
 from pydantic import BaseModel, Field
 
 
@@ -108,7 +108,7 @@ class DatabaseAnalyzer:
             mermaid_erd=mermaid_erd,
         )
 
-    def _scan_prisma(self) -> (List[TableDefinition], List[TableRelationship]):
+    def _scan_prisma(self) -> Tuple[List[TableDefinition], List[TableRelationship]]:
         tables = []
         relationships = []
         
@@ -181,7 +181,45 @@ class DatabaseAnalyzer:
 
         return tables, relationships
 
-    def _scan_sql_ddl(self) -> (List[TableDefinition], List[TableRelationship]):
+    @staticmethod
+    def _split_sql_clauses(body: str) -> List[str]:
+        clauses: List[str] = []
+        buf: List[str] = []
+        depth = 0
+        in_quote: Optional[str] = None
+        i = 0
+        n = len(body)
+        while i < n:
+            ch = body[i]
+            if in_quote:
+                buf.append(ch)
+                if ch == in_quote:
+                    if i + 1 < n and body[i + 1] == in_quote:
+                        buf.append(body[i + 1])
+                        i += 1
+                    else:
+                        in_quote = None
+            else:
+                if ch in ("'", '"', "`"):
+                    in_quote = ch
+                    buf.append(ch)
+                elif ch == "(":
+                    depth += 1
+                    buf.append(ch)
+                elif ch == ")" and depth > 0:
+                    depth -= 1
+                    buf.append(ch)
+                elif ch == "," and depth == 0:
+                    clauses.append("".join(buf))
+                    buf = []
+                else:
+                    buf.append(ch)
+            i += 1
+        if buf:
+            clauses.append("".join(buf))
+        return clauses
+
+    def _scan_sql_ddl(self) -> Tuple[List[TableDefinition], List[TableRelationship]]:
         tables = []
         relationships = []
 
@@ -208,7 +246,7 @@ class DatabaseAnalyzer:
                             cols = []
                             pks = []
 
-                            for line in body.split(","):
+                            for line in self._split_sql_clauses(body):
                                 line_clean = line.strip()
                                 if not line_clean:
                                     continue
@@ -274,7 +312,7 @@ class DatabaseAnalyzer:
 
         return tables, relationships
 
-    def _scan_drizzle(self) -> (List[TableDefinition], List[TableRelationship]):
+    def _scan_drizzle(self) -> Tuple[List[TableDefinition], List[TableRelationship]]:
         tables = []
         relationships = []
 
@@ -330,7 +368,7 @@ class DatabaseAnalyzer:
 
         return tables, relationships
 
-    def _scan_typeorm(self) -> (List[TableDefinition], List[TableRelationship]):
+    def _scan_typeorm(self) -> Tuple[List[TableDefinition], List[TableRelationship]]:
         tables = []
         relationships = []
 
@@ -346,20 +384,33 @@ class DatabaseAnalyzer:
 
                         if "@Entity" in content:
                             rel_path = os.path.relpath(file_path, self.root_dir)
-                            entity_matches = re.findall(
-                                r"@Entity\s*\((?:['\"]([^'\"]+)['\"])?\)\s*export\s+class\s+([A-Za-z0-9_]+)",
+                            entity_iter = re.finditer(
+                                r"@Entity\s*\((?:['\"]([^'\"]+)['\"])?\)\s*(?:export\s+)?class\s+([A-Za-z0-9_]+)[^{]*\{",
                                 content,
                             )
-                            for entity_tbl, class_name in entity_matches:
+                            for em in entity_iter:
+                                entity_tbl, class_name = em.group(1), em.group(2)
                                 tbl_name = entity_tbl if entity_tbl else class_name
+                                # Extract matching class body via brace depth
+                                body_start = em.end()
+                                depth = 1
+                                pos = body_start
+                                while pos < len(content) and depth > 0:
+                                    if content[pos] == "{":
+                                        depth += 1
+                                    elif content[pos] == "}":
+                                        depth -= 1
+                                    pos += 1
+                                class_body = content[body_start:pos - 1] if depth == 0 else content[body_start:]
+
                                 cols = []
                                 pks = []
                                 col_matches = re.findall(
-                                    r"@(?:PrimaryGeneratedColumn|PrimaryColumn|Column)\s*\([^)]*\)\s*([A-Za-z0-9_]+)\s*:\s*([A-Za-z0-9_]+)",
-                                    content,
+                                    r"@(PrimaryGeneratedColumn|PrimaryColumn|Column)\s*\([^)]*\)\s*([A-Za-z0-9_]+)\s*[?!]?\s*:\s*([A-Za-z0-9_]+)",
+                                    class_body,
                                 )
-                                for c_name, c_type in col_matches:
-                                    is_pk = "Primary" in content
+                                for decorator, c_name, c_type in col_matches:
+                                    is_pk = decorator in ("PrimaryGeneratedColumn", "PrimaryColumn")
                                     if is_pk:
                                         pks.append(c_name)
                                     cols.append(
@@ -376,7 +427,7 @@ class DatabaseAnalyzer:
                                         schema_type="typeorm",
                                         file_path=file_path,
                                         relative_path=rel_path,
-                                        line_number=1,
+                                        line_number=content[:em.start()].count("\n") + 1,
                                         columns=cols,
                                         primary_keys=pks,
                                     )

@@ -54,10 +54,43 @@ class TestAdvisor:
             )
 
         file_asts = self.scanner.file_asts
+
+        def _is_test_path(rel_or_path: str) -> bool:
+            norm = rel_or_path.replace("\\", "/").lower()
+            parts = norm.split("/")
+            fname = parts[-1]
+            if any(p in ("test", "tests", "__tests__", "spec", "specs") for p in parts[:-1]):
+                return True
+            return (
+                fname.startswith("test_")
+                or fname.endswith(("_test.py", "_test.go", ".test.ts", ".test.tsx", ".test.js", ".test.jsx", ".spec.ts", ".spec.tsx", ".spec.js", ".spec.jsx"))
+            )
+
         test_files = [
-            f for f in file_asts.keys()
-            if any(t in f.lower() for t in ("test_", "_test.", "spec.", "tests/"))
+            f for f, ast in file_asts.items()
+            if _is_test_path(ast.relative_path)
         ]
+
+        # Build set of test file basenames and contents for cross-referencing
+        test_basenames = {
+            os.path.splitext(os.path.basename(tf))[0].lower()
+            for tf in test_files
+        }
+        tested_symbol_names = set()
+        for tf in test_files:
+            t_ast = file_asts.get(tf)
+            if not t_ast:
+                continue
+            for imp in t_ast.imports:
+                for isym in imp.imported_symbols:
+                    tested_symbol_names.add(isym.name)
+            for call in t_ast.calls:
+                tested_symbol_names.add(call.callee_name.split(".")[-1])
+            if t_ast.raw_content:
+                # Fallback token check for tests referencing symbol names without AST calls
+                for sym_candidate in (s.name for s in t_ast.symbols):
+                    if sym_candidate.startswith("test_"):
+                        tested_symbol_names.add(sym_candidate[5:])
 
         all_symbols = (
             list(self.scanner.graph_store.call_builder.symbols_by_id.values())
@@ -78,7 +111,25 @@ class TestAdvisor:
             )
 
             # Skip test files themselves
-            if any(t in rel.lower() for t in ("test", "spec")):
+            if _is_test_path(rel):
+                continue
+
+            # Skip symbols referenced in test files or inside modules with a direct matching test file
+            mod_stem = os.path.splitext(os.path.basename(rel))[0].lower()
+            has_matching_test_file = (
+                f"test_{mod_stem}" in test_basenames
+                or f"{mod_stem}_test" in test_basenames
+                or f"{mod_stem}.test" in test_basenames
+                or f"{mod_stem}.spec" in test_basenames
+            )
+            if sym.name in tested_symbol_names or (
+                has_matching_test_file
+                and any(
+                    f"test_{sym.name.lower()}" in t_content
+                    for tf in test_files
+                    if (t_content := (file_asts[tf].raw_content or "").lower())
+                )
+            ):
                 continue
 
             # Calculate caller in-degree

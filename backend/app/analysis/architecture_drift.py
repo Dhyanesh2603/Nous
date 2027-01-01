@@ -130,6 +130,7 @@ class ArchitectureDriftAnalyzer:
             )
 
         # Sample commits uniformly across history
+        max_samples = max(1, int(max_samples))
         step = max(1, len(raw_commits) // max_samples)
         sampled_raw = raw_commits[::step][:max_samples]
         # Reverse so chronological (oldest to newest)
@@ -281,12 +282,12 @@ class CleanArchitectureChecker:
         self.scanner = scanner
 
     def resolve_layer(self, file_path: str) -> Optional[str]:
-        low = file_path.lower().replace("\\", "/")
+        low = "/" + file_path.lower().replace("\\", "/").lstrip("/")
         # Domain layer check
-        if any(term in low for term in ["/domain/", "/models/", "/entities/", "/model.py", "/schemas/", "/schema.py", "types.ts", "types/"]):
+        if any(term in low for term in ["/domain/", "/models/", "/entities/", "/model.py", "/schemas/", "/schema.py", "/types.ts", "/types/"]):
             return "Domain"
         # Presentation layer check
-        if any(term in low for term in ["/controllers/", "/routes/", "/api/", "/endpoints/", "/views/", "/pages/", "/components/", "app/main.py", "server.ts", "index.html"]):
+        if any(term in low for term in ["/controllers/", "/routes/", "/api/", "/endpoints/", "/views/", "/pages/", "/components/", "/app/main.py", "/server.ts", "/index.html"]):
             return "Presentation"
         # Infrastructure layer check
         if any(term in low for term in ["/db/", "/database/", "/repositories/", "/repo/", "/orm/", "/prisma/", "/sql/", "/adapters/", "/clients/", "/persistence/"]):
@@ -296,16 +297,7 @@ class CleanArchitectureChecker:
             return "Application"
         return None
 
-    def check(self) -> CleanArchitectureReport:
-        if not self.scanner or not hasattr(self.scanner, "file_asts"):
-            return CleanArchitectureReport(
-                total_violations=0,
-                critical_count=0,
-                high_count=0,
-                medium_count=0,
-                compliance_score=100.0,
-            )
-
+    def _collect_violations(self) -> Tuple[Dict[str, CleanArchitectureLayer], List[CleanArchitectureViolation]]:
         layers_map: Dict[str, CleanArchitectureLayer] = {
             "Domain": CleanArchitectureLayer(
                 name="Domain",
@@ -357,7 +349,7 @@ class CleanArchitectureChecker:
             if hasattr(graph_store, "dep_graph") and graph_store.dep_graph:
                 dep_edges = list(graph_store.dep_graph.edges)
             elif hasattr(graph_store, "dep_builder") and graph_store.dep_builder:
-                dep_edges = [(e.source, e.target) for e in graph_store.dep_builder.edges]
+                dep_edges = [(e.source_file, e.target_file) for e in graph_store.dep_builder.edges]
 
             for src, tgt in dep_edges:
                 src_clean = str(src).replace("\\", "/")
@@ -370,6 +362,26 @@ class CleanArchitectureChecker:
                     if v:
                         violations.append(v)
                         violation_idx += 1
+
+        return layers_map, violations
+
+    def find_violation(self, violation_id: str) -> Optional[CleanArchitectureViolation]:
+        if not self.scanner or not hasattr(self.scanner, "file_asts"):
+            return None
+        _, violations = self._collect_violations()
+        return next((v for v in violations if v.id == violation_id), None)
+
+    def check(self) -> CleanArchitectureReport:
+        if not self.scanner or not hasattr(self.scanner, "file_asts"):
+            return CleanArchitectureReport(
+                total_violations=0,
+                critical_count=0,
+                high_count=0,
+                medium_count=0,
+                compliance_score=100.0,
+            )
+
+        layers_map, violations = self._collect_violations()
 
         # Calculate counts and score
         crit_count = sum(1 for v in violations if v.severity == "critical")

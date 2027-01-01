@@ -72,10 +72,23 @@ class ModuleHealthAnalyzer:
                 modules=[],
             )
 
+        def _is_test_path(rel_path: str) -> bool:
+            norm = rel_path.replace("\\", "/").lower()
+            parts = norm.split("/")
+            fname = parts[-1]
+            if any(p in ("test", "tests", "__tests__", "spec", "specs") for p in parts[:-1]):
+                return True
+            return (
+                fname.startswith("test_")
+                or fname.endswith(("_test.py", "_test.go", ".test.ts", ".test.tsx", ".test.js", ".test.jsx", ".spec.ts", ".spec.tsx", ".spec.js", ".spec.jsx"))
+            )
+
         test_files = [
-            f for f in self.file_asts.keys()
-            if any(t in f.lower() for t in ("test_", "_test.", "spec.", "tests/"))
+            ast.relative_path.replace("\\", "/").lower()
+            for f, ast in self.file_asts.items()
+            if _is_test_path(ast.relative_path)
         ]
+        test_basenames = {os.path.splitext(os.path.basename(tf))[0] for tf in test_files}
 
         for mod_id, cluster in self.graph_store.modules.items():
             mod_files = set(cluster.file_paths)
@@ -116,22 +129,29 @@ class ModuleHealthAnalyzer:
             doc_symbols = [s for s in symbols_in_mod if s.docstring and len(s.docstring.strip()) > 5]
             doc_pct = round((len(doc_symbols) / max(1, len(symbols_in_mod))) * 100, 1) if symbols_in_mod else 80.0
 
-            # 3. Test Coverage Heuristic
+            # 3. Test Coverage Heuristic (convention-based matching on relative paths)
             matching_tests = 0
             for mf in mod_files:
-                base = os.path.splitext(os.path.basename(mf))[0]
-                if any(base in tf for tf in test_files):
+                base = os.path.splitext(os.path.basename(mf))[0].lower()
+                if (
+                    f"test_{base}" in test_basenames
+                    or f"{base}_test" in test_basenames
+                    or f"{base}.test" in test_basenames
+                    or f"{base}.spec" in test_basenames
+                ):
                     matching_tests += 1
             test_pct = round((matching_tests / max(1, len(mod_files))) * 100, 1)
 
-            # 4. Dependency Depth
+            # 4. Dependency Depth (condense SCCs so cycles don't masquerade as depth 1)
             dep_depth = 1
             if self.graph_store.dep_builder:
                 sub_dag = self.graph_store.dep_graph.subgraph(mod_files)
-                try:
-                    dep_depth = nx.dag_longest_path_length(sub_dag) + 1 if len(sub_dag.nodes) > 1 else 1
-                except Exception:
-                    dep_depth = 1
+                if len(sub_dag.nodes) > 1:
+                    if nx.is_directed_acyclic_graph(sub_dag):
+                        dep_depth = nx.dag_longest_path_length(sub_dag) + 1
+                    else:
+                        condensed = nx.condensation(sub_dag)
+                        dep_depth = nx.dag_longest_path_length(condensed) + 1
 
             # 5. Health Score Composite (0 to 100)
             ca = cluster.afferent_coupling
@@ -144,10 +164,13 @@ class ModuleHealthAnalyzer:
 
             risk = "Low"
             rating = "A"
-            if score < 55 or avg_comp >= 8.0:
+            if score < 50 or avg_comp >= 8.0:
                 risk = "Critical"
                 rating = "F"
-            elif score < 70 or avg_comp >= 5.0:
+            elif score < 60 or avg_comp >= 6.5:
+                risk = "High"
+                rating = "D"
+            elif score < 72 or avg_comp >= 5.0:
                 risk = "High"
                 rating = "C"
             elif score < 85:

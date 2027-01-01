@@ -97,11 +97,13 @@ class ArchitectureRulesEngine:
     ) -> RuleEvaluationReport:
         rules: List[ArchitectureRule] = []
 
-        if preset and preset in BUILTIN_PRESETS:
+        if preset is not None:
+            if preset not in BUILTIN_PRESETS:
+                raise ValueError(f"Unknown architecture rule preset: {preset!r}")
             rules.extend(BUILTIN_PRESETS[preset])
-        elif custom_rules:
+        if custom_rules:
             rules.extend(custom_rules)
-        else:
+        if not rules:
             # Default to Clean Architecture preset
             rules.extend(BUILTIN_PRESETS["clean_architecture"])
 
@@ -120,7 +122,11 @@ class ArchitectureRulesEngine:
                 src_match = self._matches_pattern(rel_u, rule.source_pattern)
                 tgt_match = self._matches_pattern(rel_v, rule.target_pattern)
 
-                if rule.action == "deny" and src_match and tgt_match:
+                is_violation = (
+                    (rule.action == "deny" and src_match and tgt_match)
+                    or (rule.action == "allow_only" and src_match and not tgt_match)
+                )
+                if is_violation:
                     symbols_imported = data.get("symbols", [])
                     explanation = (
                         f"Architecture Drift: '{rel_u}' imports from '{rel_v}', "

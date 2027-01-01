@@ -177,8 +177,8 @@ class RefactoringAdvisor:
                 )
                 rec_id += 1
 
-            # Deep Conditionals (Regex scan in code content)
-            if sym.code_content and re.search(r"if\b.*?\n\s+if\b.*?\n\s+if\b", sym.code_content):
+            # Deep Conditionals (actual nesting depth >= 3)
+            if sym.code_content and self._has_deeply_nested_ifs(sym.code_content, depth=3):
                 recs.append(
                     RefactorRecommendation(
                         id=f"refactor_{rec_id}",
@@ -202,7 +202,9 @@ class RefactoringAdvisor:
                 if sym.kind == SymbolKind.CLASS:
                     member_methods = [
                         s for s in all_symbols
-                        if s.scope == sym.name and s.kind in (SymbolKind.METHOD, SymbolKind.FUNCTION)
+                        if s.file_path == sym.file_path
+                        and s.scope == sym.name
+                        and s.kind in (SymbolKind.METHOD, SymbolKind.FUNCTION, SymbolKind.ASYNC_FUNCTION)
                     ]
                     if len(member_methods) >= 8:
                         rel = (
@@ -242,3 +244,32 @@ class RefactoringAdvisor:
             total_estimated_effort_hours=total_hours,
             recommendations=recs,
         )
+
+    @staticmethod
+    def _has_deeply_nested_ifs(code: str, depth: int = 3) -> bool:
+        if_indents: List[int] = []
+        brace_if_depths: List[int] = []
+        brace_depth = 0
+        is_brace = "{" in code and "}" in code and not re.search(r"^\s*def\s+", code, re.MULTILINE)
+
+        for raw_line in code.splitlines():
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith(("#", "//", "/*", "*")):
+                continue
+            indent = len(raw_line) - len(raw_line.lstrip())
+            if is_brace:
+                while brace_if_depths and brace_depth <= brace_if_depths[-1]:
+                    brace_if_depths.pop()
+                if re.match(r"^(?:if\s*\(|else\s+if\s*\()", stripped):
+                    brace_if_depths.append(brace_depth)
+                    if len(brace_if_depths) >= depth:
+                        return True
+                brace_depth += stripped.count("{") - stripped.count("}")
+            else:
+                while if_indents and indent <= if_indents[-1]:
+                    if_indents.pop()
+                if re.match(r"^if\b", stripped):
+                    if_indents.append(indent)
+                    if len(if_indents) >= depth:
+                        return True
+        return False

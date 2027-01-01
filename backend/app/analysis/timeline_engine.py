@@ -137,7 +137,8 @@ class TimelineEngine:
                         added = 0
                         deleted = 0
 
-                        if idx + 1 < len(lines) and "changed" in lines[idx + 1]:
+                        import re
+                        if idx + 1 < len(lines) and re.match(r"^\d+\s+files?\s+changed\b", lines[idx + 1].strip()):
                             stat_line = lines[idx + 1].strip()
                             idx += 1
                             # Parse: 3 files changed, 45 insertions(+), 12 deletions(-)
@@ -213,15 +214,17 @@ class TimelineEngine:
 
         for f_name, keywords in feature_defs:
             matches = [s for s in snapshots if any(k in s.message.lower() for k in keywords)]
-            first_sha = matches[0].short_sha if matches else (snapshots[0].short_sha if snapshots else None)
-            last_date = matches[-1].commit_date if matches else (snapshots[-1].commit_date if snapshots else None)
-            
+            if not matches:
+                continue
+            first_sha = matches[0].short_sha
+            last_date = matches[-1].commit_date
+
             milestones.append(
                 FeatureEvolutionMilestone(
                     feature_name=f_name,
                     first_introduced_commit=first_sha,
                     last_modified_date=last_date,
-                    total_revisions=len(matches) if matches else 1,
+                    total_revisions=len(matches),
                     lifecycle_stage="Active" if len(matches) > 1 else "Introduced",
                 )
             )

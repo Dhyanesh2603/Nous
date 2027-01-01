@@ -86,10 +86,13 @@ class CodeQualityAnalyzer:
         if not self.graph_store.call_builder:
             return dead_symbols
 
-        # 1. Collect all imported symbol names across the entire repository
+        # 1. Collect all imported symbol names and wildcard-imported modules across the entire repository
         all_imported_names: Set[str] = set()
+        wildcard_modules: Set[str] = set()
         for ast in self.graph_store.file_asts.values():
             for imp in ast.imports:
+                if imp.is_wildcard:
+                    wildcard_modules.add(imp.source_module.replace(".", "/").lstrip("./").lower())
                 for sym in imp.imported_symbols:
                     all_imported_names.add(sym.name)
                     if sym.alias:
@@ -98,6 +101,9 @@ class CodeQualityAnalyzer:
         # 2. Check exports
         for file_path, ast in self.graph_store.file_asts.items():
             rel_file = ast.relative_path.replace("\\", "/")
+            rel_no_ext = os.path.splitext(rel_file)[0].lower()
+            if any(rel_no_ext == wm or rel_no_ext.endswith("/" + wm) for wm in wildcard_modules if wm):
+                continue
             
             # Skip test files and main/index entry points from dead code false positives
             if any(term in rel_file.lower() for term in ("test", "main.", "index.", "app.", "__init__")):
@@ -153,6 +159,8 @@ class CodeQualityAnalyzer:
     def format_circular_dependencies(self) -> List[CircularDependencyItem]:
         items: List[CircularDependencyItem] = []
         for idx, cycle in enumerate(self.graph_store.cycles):
+            if not cycle:
+                continue
             rel_files = [
                 self.graph_store.file_asts[f].relative_path.replace("\\", "/")
                 if f in self.graph_store.file_asts else os.path.basename(f)
