@@ -142,7 +142,7 @@ def ingest_repository(req: IngestRequest):
 
 
 @router.post("/zip")
-async def upload_and_ingest_zip(file: UploadFile = File(...)):
+def upload_and_ingest_zip(file: UploadFile = File(...)):
     if not file.filename or not file.filename.lower().endswith(".zip"):
         raise HTTPException(status_code=400, detail="Uploaded file must be a valid .zip archive.")
 
@@ -202,9 +202,10 @@ async def upload_and_ingest_zip(file: UploadFile = File(...)):
         shutil.rmtree(cache_dir, ignore_errors=True)
         raise HTTPException(status_code=400, detail=f"Failed to extract zip archive: {str(e)}")
 
-    # If the zip extracted into a single top-level directory (e.g. repo-main/), use that
-    extracted_items = [p for p in cache_dir.iterdir() if p.is_dir() and not p.name.startswith(".")]
-    target_scan_dir = extracted_items[0] if len(extracted_items) == 1 else cache_dir
+    # Unwrap only if the zip contains exactly one top-level directory and no root-level files
+    extracted_dirs = [p for p in cache_dir.iterdir() if p.is_dir() and not p.name.startswith(".")]
+    extracted_files = [p for p in cache_dir.iterdir() if p.is_file() and not p.name.startswith(".")]
+    target_scan_dir = extracted_dirs[0] if (len(extracted_dirs) == 1 and not extracted_files) else cache_dir
 
     try:
         stats = app_state.load_repository(str(target_scan_dir.resolve()))
@@ -221,7 +222,7 @@ async def upload_and_ingest_zip(file: UploadFile = File(...)):
 
 
 @router.post("/file-upload")
-async def upload_and_ingest_file(file: UploadFile = File(...)):
+def upload_and_ingest_file(file: UploadFile = File(...)):
     if not file.filename:
         raise HTTPException(status_code=400, detail="No filename provided.")
 
