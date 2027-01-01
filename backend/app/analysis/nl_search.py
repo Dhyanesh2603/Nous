@@ -50,15 +50,15 @@ class NaturalLanguageSearchEngine:
 
         file_asts = self.scanner.file_asts
 
-        # Intent Detection Heuristic
+        # Intent Detection Heuristic (word-boundary matching)
         detected_intent = "General Code Search"
-        if any(t in q_lower for t in ("auth", "login", "token", "jwt", "password", "session", "permission", "security")):
+        if re.search(r"\b(?:auth|login|token|jwt|password|session|permission|security)\b", q_lower):
             detected_intent = "Authentication & Security"
-        elif any(t in q_lower for t in ("db", "database", "sql", "query", "prisma", "insert", "select", "update", "delete", "table", "schema")):
+        elif re.search(r"\b(?:db|database|sql|query|prisma|insert|select|update|delete|table|schema)\b", q_lower):
             detected_intent = "Database & Persistence"
-        elif any(t in q_lower for t in ("route", "api", "endpoint", "http", "controller", "post", "get", "rest", "handler")):
+        elif re.search(r"\b(?:route|api|endpoint|http|controller|post|get|rest|handler)\b", q_lower):
             detected_intent = "API & REST Routing"
-        elif any(t in q_lower for t in ("service", "business", "logic", "manager", "processor", "workflow")):
+        elif re.search(r"\b(?:service|business|logic|manager|processor|workflow)\b", q_lower):
             detected_intent = "Business Logic & Services"
 
         all_symbols = (
@@ -106,7 +106,10 @@ class NaturalLanguageSearchEngine:
                 score += 30.0
 
             if score > 0.0:
-                explanation = f"Matched {', '.join(matched_reasons[:2])}."
+                if matched_reasons:
+                    explanation = f"Matched {', '.join(matched_reasons[:2])}."
+                else:
+                    explanation = f"Boosted by intent category '{detected_intent}'."
                 if sym.docstring:
                     explanation += f" Purpose: {sym.docstring.strip()[:100]}"
 
