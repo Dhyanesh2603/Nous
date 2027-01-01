@@ -17,9 +17,9 @@ Supported filters:
 
 from __future__ import annotations
 
-import fnmatch
 import math
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -266,15 +266,17 @@ class CodeQueryLexer:
                 tokens.append(Token("FILTER", f"{word}:{val}", start))
                 continue
 
-            upper = word.upper()
-            if upper == "AND":
+            if word == "AND":
                 tokens.append(Token("AND", "AND", start))
-            elif upper == "NOT":
+            elif word == "NOT":
                 tokens.append(Token("NEGATION", "NOT", start))
             else:
                 tokens.append(Token("TEXT", word, start))
 
         return tokens
+
+
+_MAX_PAREN_DEPTH = 32
 
 
 class CodeQueryParser:
@@ -287,6 +289,7 @@ class CodeQueryParser:
         tokens = self.lexer.tokenize(query)
         self._tokens = tokens
         self._pos = 0
+        self._depth = 0
         self._filters: list[QueryFilter] = []
         self._free_parts: list[str] = []
 
@@ -309,6 +312,7 @@ class CodeQueryParser:
         return tok
 
     def _parse_expr_list(self, in_parens: bool) -> None:
+        seen_expr = False
         while self._peek() is not None:
             tok = self._peek()
             assert tok is not None
@@ -319,6 +323,8 @@ class CodeQueryParser:
                 return
 
             if tok.kind == "AND":
+                if not seen_expr:
+                    raise DSLParseError("Unexpected leading 'AND'", tok.position)
                 self._advance()
                 nxt = self._peek()
                 if nxt is None or nxt.kind in ("RPAREN", "AND"):
@@ -326,6 +332,7 @@ class CodeQueryParser:
                 continue
 
             self._parse_term()
+            seen_expr = True
 
     def _parse_term(self) -> None:
         tok = self._peek()
@@ -333,11 +340,20 @@ class CodeQueryParser:
 
         if tok.kind == "LPAREN":
             lparen = self._advance()
-            self._parse_expr_list(in_parens=True)
-            closing = self._peek()
-            if closing is None or closing.kind != "RPAREN":
-                raise DSLParseError("Unclosed '('", lparen.position)
-            self._advance()
+            self._depth += 1
+            if self._depth > _MAX_PAREN_DEPTH:
+                raise DSLParseError(
+                    f"Parenthesis nesting exceeds maximum depth ({_MAX_PAREN_DEPTH})",
+                    lparen.position,
+                )
+            try:
+                self._parse_expr_list(in_parens=True)
+                closing = self._peek()
+                if closing is None or closing.kind != "RPAREN":
+                    raise DSLParseError("Unclosed '('", lparen.position)
+                self._advance()
+            finally:
+                self._depth -= 1
             return
 
         negated = False
@@ -400,11 +416,19 @@ def _norm_path(p: str) -> str:
 
 
 def _matches_pattern(candidate: str, pattern: str) -> bool:
-    """Case-insensitive glob (if ``*``/``?`` present) or substring match."""
+    """Case-insensitive glob (if ``*``/``?`` present; brackets escaped) or substring match."""
     cand_l = candidate.lower()
     pat_l = pattern.lower()
     if "*" in pat_l or "?" in pat_l:
-        return fnmatch.fnmatch(cand_l, pat_l)
+        regex_parts: list[str] = []
+        for ch in pat_l:
+            if ch == "*":
+                regex_parts.append(".*")
+            elif ch == "?":
+                regex_parts.append(".")
+            else:
+                regex_parts.append(re.escape(ch))
+        return re.fullmatch("".join(regex_parts), cand_l, flags=re.DOTALL) is not None
     return pat_l in cand_l
 
 
@@ -580,11 +604,12 @@ class CodeQueryExecutor:
             text_scores: dict[int, float] = {}
             pool_limit = max(len(live_docs), 100)
             if self.fusion_engine is not None:
+                fusion_k = min(pool_limit, max(limit * 5, 200))
                 f_resp = self.fusion_engine.search(
                     parsed.free_text,
-                    limit=pool_limit,
+                    limit=fusion_k,
                     method="rrf",
-                    candidate_k=pool_limit,
+                    candidate_k=fusion_k,
                 )
                 for item in f_resp.results:
                     text_scores[item.doc_id] = item.final_score
