@@ -164,7 +164,7 @@ class ImpactSimulator:
         target_file = sym.file_path if sym else ""
 
         # 1. Traverse callers in call graph
-        if self.graph_store and self.graph_store.call_graph.has_node(target_id):
+        if self.graph_store and self.graph_store.call_builder and self.graph_store.call_graph.has_node(target_id):
             callers = list(self.graph_store.call_graph.predecessors(target_id))
             for caller_id in callers:
                 caller_sym = self.graph_store.call_builder.symbols_by_id.get(caller_id)
@@ -237,7 +237,7 @@ class ImpactSimulator:
                     )
                 else:
                     # Check if route handler calls this target directly
-                    matching_callers = [c for c in broken_callers if route.handler_name in c.caller_name]
+                    matching_callers = [c for c in broken_callers if c.caller_name == route.handler_name]
                     if matching_callers:
                         affected_apis.append(
                             AffectedRoute(
@@ -315,7 +315,9 @@ class ImpactSimulator:
         # Find all member methods of this class and simulate deletion of all
         if self.graph_store and self.graph_store.call_builder:
             for s_id, s in self.graph_store.call_builder.symbols_by_id.items():
-                if s.scope == class_name or s_id == target_id:
+                same_file = (not target_file) or (s.file_path == target_file)
+                is_member = same_file and (s.scope == class_name or (s.scope or "").startswith(f"{class_name}."))
+                if is_member or s_id == target_id:
                     if self.graph_store.call_graph.has_node(s_id):
                         for caller_id in self.graph_store.call_graph.predecessors(s_id):
                             caller_sym = self.graph_store.call_builder.symbols_by_id.get(caller_id)
@@ -410,8 +412,25 @@ class ImpactSimulator:
                 if f_path in module_files:
                     continue
                 for imp in ast.imports:
-                    # Check if imported source belongs to this module
-                    if any(mf.endswith(imp.source_module.replace(".", "/") + ".py") or imp.source_module in mf for mf in module_files):
+                    mod_path = imp.source_module.replace("\\", "/").replace(".", "/").strip("/")
+                    if not mod_path:
+                        continue
+                    mod_exts = (
+                        f"/{mod_path}.py",
+                        f"/{mod_path}/__init__.py",
+                        f"/{mod_path}.ts",
+                        f"/{mod_path}.tsx",
+                        f"/{mod_path}.js",
+                        f"/{mod_path}.jsx",
+                        f"/{mod_path}/index.ts",
+                        f"/{mod_path}/index.tsx",
+                        f"/{mod_path}/index.js",
+                    )
+                    matches_module = any(
+                        ("/" + mf.replace("\\", "/").lstrip("/")).endswith(mod_exts)
+                        for mf in module_files
+                    )
+                    if matches_module:
                         downstream_files.add(f_path)
                         rel = ast.relative_path.replace("\\", "/")
                         broken_imports.append(

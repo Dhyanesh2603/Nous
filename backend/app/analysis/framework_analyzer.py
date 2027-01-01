@@ -55,11 +55,11 @@ class FrameworkAnalyzer:
             ext = Path(file_path).suffix.lower()
             
             # 1. Detect Frontend Frameworks & Components
-            if ext == ".vue" or "vue" in rel_path.lower() or "<template>" in content:
+            if ext == ".vue":
                 frameworks.add("Vue")
                 self._extract_vue_components(file_path, rel_path, content, ast, components)
 
-            if ext == ".svelte" or "svelte" in rel_path.lower():
+            if ext == ".svelte":
                 frameworks.add("Svelte")
                 self._extract_svelte_components(file_path, rel_path, content, ast, components)
 
@@ -77,7 +77,12 @@ class FrameworkAnalyzer:
             if "angular" in content or "@Component(" in content or "@Injectable(" in content:
                 frameworks.add("Angular")
 
-            if "/app/" in rel_path or "/pages/" in rel_path or "next/" in content or "next.config" in rel_path:
+            rel_lower = rel_path.lower()
+            if (
+                "next/" in content
+                or os.path.basename(rel_lower).startswith("next.config.")
+                or (ext in (".tsx", ".jsx", ".ts", ".js") and ("/pages/" in f"/{rel_lower}" or "/src/app/" in f"/{rel_lower}"))
+            ):
                 frameworks.add("Next.js")
 
             # 2. Detect Backend Frameworks

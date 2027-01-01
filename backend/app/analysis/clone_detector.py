@@ -175,7 +175,7 @@ class CodeCloneDetector:
         }
         tokens = []
         for tok in re.split(r"(\W+)", clean):
-            if tok.isalnum():
+            if tok.isidentifier():
                 if tok.lower() in keywords or tok in ("NUM", "STR"):
                     tokens.append(tok)
                 else:
