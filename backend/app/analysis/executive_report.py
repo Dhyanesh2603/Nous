@@ -210,9 +210,10 @@ class ExecutiveReportEngine:
             )
 
         # 9. Generate Markdown Audit Report
+        from app.config import settings
         md_lines = [
-            f"# Executive Architecture & Security Audit Report",
-            f"**Repository**: `{repo_name}` | **Generated**: {now_str} | **Engine**: Nous v1.0.0",
+            "# Executive Architecture & Security Audit Report",
+            f"**Repository**: `{repo_name}` | **Generated**: {now_str} | **Engine**: Nous v{settings.VERSION}",
             "",
             "---",
             "",
