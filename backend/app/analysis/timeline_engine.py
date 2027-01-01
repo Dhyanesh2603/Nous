@@ -92,6 +92,7 @@ class TimelineEngine:
                     text=True,
                     encoding="utf-8",
                     errors="replace",
+                    check=False,
                     timeout=5,
                 )
                 if c_proc.returncode == 0 and c_proc.stdout.strip().isdigit():
@@ -99,7 +100,7 @@ class TimelineEngine:
             except Exception:
                 pass
 
-            # git log with format: %H|%h|%an|%ad|%s
+            # git log with ASCII unit separator format: %H%x1f%h%x1f%an%x1f%ad%x1f%s
             cmd = [
                 "git",
                 "-C",
@@ -108,11 +109,11 @@ class TimelineEngine:
                 f"-n{max_commits}",
                 "--reverse",
                 "--date=short",
-                "--pretty=format:%H|%h|%an|%ad|%s",
+                "--pretty=format:%H%x1f%h%x1f%an%x1f%ad%x1f%s",
                 "--shortstat",
                 "--root",
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=15)
+            res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", check=False, timeout=15)
             if res.returncode != 0:
                 return self._generate_synthetic_timeline()
 
@@ -127,8 +128,8 @@ class TimelineEngine:
                     idx += 1
                     continue
 
-                if "|" in line:
-                    parts = line.split("|", 4)
+                if "\x1f" in line:
+                    parts = line.split("\x1f", 4)
                     if len(parts) >= 5:
                         c_sha, s_sha, author, date, msg = parts[0], parts[1], parts[2], parts[3], parts[4]
                         
