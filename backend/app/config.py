@@ -43,7 +43,6 @@ class Settings(BaseModel):
         ".git",
         ".venv",
         "venv",
-        "env",
         "__pycache__",
         "dist",
         "build",
@@ -54,7 +53,6 @@ class Settings(BaseModel):
         ".pytest_cache",
         "target",
         ".system_generated",
-        "bin",
         "obj",
     }
     
