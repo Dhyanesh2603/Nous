@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { toPng, toSvg } from 'html-to-image';
 import type { GraphNode, GraphEdge, GraphSummary } from '../../types';
+import { copyToClipboard as safeCopyToClipboard } from '../../utils/clipboard';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -40,21 +41,41 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   if (!isOpen) return null;
 
+  const escapeMermaidLabel = (val: string) =>
+    val.replace(/\r?\n/g, ' ').replace(/"/g, '#quot;');
+
+  const escapePlantUmlLabel = (val: string) =>
+    val.replace(/\r?\n/g, ' ').replace(/"/g, "'").replace(/]/g, ')');
+
+  const buildNodeIdMap = (): Map<string, string> => {
+    const idMap = new Map<string, string>();
+    let idx = 0;
+    const ensure = (rawId: string) => {
+      if (!idMap.has(rawId)) {
+        idMap.set(rawId, `n_${idx++}`);
+      }
+      return idMap.get(rawId)!;
+    };
+    nodes.forEach((n) => ensure(n.id));
+    edges.forEach((e) => {
+      ensure(e.source);
+      ensure(e.target);
+    });
+    return idMap;
+  };
+
   // 1. Generate Mermaid.js Markdown Diagram
   const generateMermaid = (): string => {
     const dir = layoutDirection === 'LR' ? 'LR' : 'TD';
     const lines: string[] = [`graph ${dir}`];
+    const idMap = buildNodeIdMap();
 
-    // Node id sanitizer (Mermaid ids cannot have dots, slashes, hyphens)
-    const sanitizeId = (id: string) =>
-      id.replace(/[^a-zA-Z0-9_]/g, '_');
-
-    // Group nodes by module if possible
+    // Group nodes by module if available
     const moduleMap = new Map<string, GraphNode[]>();
     const ungrouped: GraphNode[] = [];
 
     nodes.forEach((n) => {
-      const mod = (n.data as any)?.moduleCluster;
+      const mod = n.data?.moduleName;
       if (mod) {
         if (!moduleMap.has(mod)) moduleMap.set(mod, []);
         moduleMap.get(mod)!.push(n);
@@ -63,28 +84,29 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       }
     });
 
+    let sgIdx = 0;
     moduleMap.forEach((mNodes, modName) => {
-      lines.push(`    subgraph "${modName}"`);
+      lines.push(`    subgraph sg_${sgIdx++}["${escapeMermaidLabel(modName)}"]`);
       mNodes.forEach((n) => {
-        const sid = sanitizeId(n.id);
-        const label = n.data?.label || n.id;
+        const sid = idMap.get(n.id)!;
+        const label = escapeMermaidLabel(n.data?.label || n.id);
         lines.push(`        ${sid}["${label}"]`);
       });
       lines.push('    end');
     });
 
     ungrouped.forEach((n) => {
-      const sid = sanitizeId(n.id);
-      const label = n.data?.label || n.id;
+      const sid = idMap.get(n.id)!;
+      const label = escapeMermaidLabel(n.data?.label || n.id);
       lines.push(`    ${sid}["${label}"]`);
     });
 
     // Edges
     edges.forEach((e) => {
-      const src = sanitizeId(e.source);
-      const tgt = sanitizeId(e.target);
+      const src = idMap.get(e.source)!;
+      const tgt = idMap.get(e.target)!;
       if (e.label) {
-        lines.push(`    ${src} -->|"${e.label}"| ${tgt}`);
+        lines.push(`    ${src} -->|"${escapeMermaidLabel(e.label)}"| ${tgt}`);
       } else {
         lines.push(`    ${src} --> ${tgt}`);
       }
@@ -96,23 +118,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   // 2. Generate PlantUML Syntax
   const generatePlantUML = (): string => {
     const lines: string[] = ['@startuml', 'skinparam monochrome false', 'skinparam shadowing false', ''];
-
-    const sanitizeId = (id: string) =>
-      id.replace(/[^a-zA-Z0-9_]/g, '_');
+    const idMap = buildNodeIdMap();
 
     nodes.forEach((n) => {
-      const sid = sanitizeId(n.id);
-      const label = n.data?.label || n.id;
+      const sid = idMap.get(n.id)!;
+      const label = escapePlantUmlLabel(n.data?.label || n.id);
       lines.push(`component [${label}] as ${sid}`);
     });
 
     lines.push('');
 
     edges.forEach((e) => {
-      const src = sanitizeId(e.source);
-      const tgt = sanitizeId(e.target);
+      const src = idMap.get(e.source)!;
+      const tgt = idMap.get(e.target)!;
       if (e.label) {
-        lines.push(`${src} ..> ${tgt} : "${e.label}"`);
+        lines.push(`${src} ..> ${tgt} : "${escapePlantUmlLabel(e.label)}"`);
       } else {
         lines.push(`${src} ..> ${tgt}`);
       }
@@ -147,10 +167,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     return JSON.stringify(data, null, 2);
   };
 
-  const copyToClipboard = (text: string, type: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedType(type);
-    setTimeout(() => setCopiedType(null), 2000);
+  const copyToClipboard = async (text: string, type: string) => {
+    const ok = await safeCopyToClipboard(text);
+    if (ok) {
+      setCopiedType(type);
+      setTimeout(() => setCopiedType(null), 2000);
+    }
   };
 
   const downloadFile = (content: string, filename: string, mimeType: string) => {
