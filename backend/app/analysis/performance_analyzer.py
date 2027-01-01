@@ -35,8 +35,8 @@ ORM_QUERY_PATTERNS = [
     r"\.find(?:One|Many|Unique)?\s*\(",
     r"\.select\s*\(",
     r"\.execute\s*\(",
-    r"\.filter\s*\(",
-    r"\.get\s*\(",
+    r"(?:objects|session|db|query|model|stmt)\.filter\s*\(",
+    r"(?:session|client|http|requests|axios|httpx|db|objects)\.get\s*\(",
     r"axios\.(?:get|post|put|delete)\s*\(",
     r"fetch\s*\(",
     r"requests\.(?:get|post)\s*\(",
@@ -112,6 +112,10 @@ class PerformanceAnalyzer:
 
             in_loop_stack = []  # list of indentations
             in_async_func = False
+            async_indent: Optional[int] = None
+            async_brace_depth = 0
+            brace_depth = 0
+            is_brace_lang = Path(file_path).suffix.lower() in (".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".cs")
 
             for line_idx, line in enumerate(lines, 1):
                 stripped = line.strip()
@@ -120,13 +124,31 @@ class PerformanceAnalyzer:
 
                 indent = len(line) - len(line.lstrip())
 
+                # Exit async function scope
+                if in_async_func:
+                    if is_brace_lang:
+                        if brace_depth <= async_brace_depth and not stripped.startswith("}"):
+                            in_async_func = False
+                            async_indent = None
+                    elif async_indent is not None and indent <= async_indent:
+                        in_async_func = False
+                        async_indent = None
+
                 # Track loop depth
                 while in_loop_stack and in_loop_stack[-1] >= indent:
                     in_loop_stack.pop()
 
                 # Check if entering async function
-                if re.match(r"(?:async\s+def|async\s+function|async\s*\(|[A-Za-z0-9_]+\s*:\s*async)", stripped):
+                if re.match(r"(?:export\s+)?(?:async\s+def|async\s+function|async\s*\(|[A-Za-z0-9_]+\s*:\s*async)", stripped):
                     in_async_func = True
+                    async_indent = indent
+                    async_brace_depth = brace_depth
+
+                if is_brace_lang:
+                    brace_depth += stripped.count("{") - stripped.count("}")
+                    if in_async_func and brace_depth <= async_brace_depth and "}" in stripped:
+                        in_async_func = False
+                        async_indent = None
 
                 # Check loop header
                 if re.match(r"(?:for\s+|while\s+|for\s*\(|while\s*\(|\.forEach|\.map\s*\()", stripped):
