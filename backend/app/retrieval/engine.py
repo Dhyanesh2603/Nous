@@ -27,7 +27,7 @@ class PersistentSearchEngine:
     """Drop-in replacement for ``HybridSearchEngine`` with on-disk persistence."""
 
     def __init__(self, root_dir: str, index_dir: Optional[str] = None) -> None:
-        self.root_dir = os.path.abspath(root_dir)
+        self.root_dir = os.path.realpath(os.path.abspath(root_dir))
         self.index_dir = (
             Path(index_dir)
             if index_dir is not None

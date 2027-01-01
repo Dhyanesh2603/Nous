@@ -550,7 +550,15 @@ def _build_graph_store_readonly(repo_path: str):
             with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
                 content = fh.read()
             rel_path = os.path.relpath(fpath, base_dir)
-            file_asts[fpath] = parser.parse_file(fpath, rel_path, content)
+            try:
+                ast = parser.parse_file(fpath, rel_path, content)
+            except Exception:
+                fallback = factory.get_fallback_parser_for_file(fpath)
+                if fallback is not None and fallback is not parser:
+                    ast = fallback.parse_file(fpath, rel_path, content)
+                else:
+                    raise
+            file_asts[fpath] = ast
         except Exception:
             pass
 
@@ -563,6 +571,8 @@ def _build_graph_store_readonly(repo_path: str):
                 if d not in settings.DEFAULT_IGNORE_DIRS and not d.startswith(".")
             ]
             for filename in filenames:
+                if filename.startswith("."):
+                    continue
                 if Path(filename).suffix.lower() in settings.SUPPORTED_EXTENSIONS:
                     _parse(os.path.join(dirpath, filename))
 
@@ -583,19 +593,25 @@ def _open_hybrid_components(
 
     lexical_reader = InvertedIndexReader.open(index_dir)
     semantic_index = None
-    if (index_dir / "vector_manifest.json").is_file():
-        explicit_provider = (
-            None if provider_arg == "auto" else get_embedding_provider(provider_arg)
-        )
-        semantic_index = SemanticIndex.open(index_dir, provider=explicit_provider)
+    try:
+        if (index_dir / "vector_manifest.json").is_file():
+            explicit_provider = (
+                None if provider_arg == "auto" else get_embedding_provider(provider_arg)
+            )
+            semantic_index = SemanticIndex.open(index_dir, provider=explicit_provider)
 
-    graph_store = _build_graph_store_readonly(repo_path)
-    engine = HybridFusionEngine(
-        lexical_reader=lexical_reader,
-        semantic_index=semantic_index,
-        graph_store=graph_store,
-    )
-    return engine, lexical_reader, semantic_index
+        graph_store = _build_graph_store_readonly(repo_path)
+        engine = HybridFusionEngine(
+            lexical_reader=lexical_reader,
+            semantic_index=semantic_index,
+            graph_store=graph_store,
+        )
+        return engine, lexical_reader, semantic_index
+    except Exception:
+        if semantic_index is not None:
+            semantic_index.close()
+        lexical_reader.close()
+        raise
 
 
 def cmd_hybrid_search(args: argparse.Namespace) -> int:
@@ -1138,7 +1154,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_hybrid.add_argument(
         "--provider",
-        choices=("auto", "fastembed", "hashing"),
+        choices=("auto", "fastembed", "hashing", "api"),
         default="auto",
         help="Embedding provider override (default: auto from vector_manifest.json).",
     )
@@ -1168,7 +1184,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_cmp.add_argument(
         "--provider",
-        choices=("auto", "fastembed", "hashing"),
+        choices=("auto", "fastembed", "hashing", "api"),
         default="auto",
         help="Embedding provider override (default: auto from vector_manifest.json).",
     )
@@ -1217,7 +1233,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_ask.add_argument(
         "--provider",
-        choices=("auto", "fastembed", "hashing"),
+        choices=("auto", "fastembed", "hashing", "api"),
         default="auto",
         help="Embedding provider override if a semantic index is present (default: auto).",
     )

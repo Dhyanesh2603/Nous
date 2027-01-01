@@ -356,42 +356,56 @@ class HybridFusionEngine:
             )
 
         w_lex, w_sem, w_graph = weights
-        candidate_docs: dict[int, dict[str, Any]] = {}
-        chunk_id_to_doc_id: dict[str, int] = {}
+        effective_k = max(candidate_k, limit)
+        candidate_docs: dict[str, dict[str, Any]] = {}
+        cand_doc_id: dict[str, int] = {}
+
+        def _make_key(cid: str, doc_id: int, source: str) -> str:
+            if cid:
+                return f"cid:{cid}"
+            base = f"{source}:{doc_id}"
+            key = base
+            suffix = 0
+            while key in candidate_docs:
+                suffix += 1
+                key = f"{base}:{suffix}"
+            return key
 
         # 1. Lexical BM25 signal
         lex_hits = self.lexical_reader.bm25_search(
-            q_stripped, limit=candidate_k, kind_filter=kind_filter
+            q_stripped, limit=effective_k, kind_filter=kind_filter
         )
-        lex_scores: dict[int, float] = {}
-        lex_ranks: dict[int, int] = {}
+        lex_scores: dict[str, float] = {}
+        lex_ranks: dict[str, int] = {}
         for rank, (score, doc) in enumerate(lex_hits, start=1):
             doc_id = int(doc.get("doc_id", rank - 1))
-            cid = str(doc.get("id", f"doc::{doc_id}"))
-            candidate_docs[doc_id] = doc
-            chunk_id_to_doc_id[cid] = doc_id
-            lex_scores[doc_id] = float(score)
-            lex_ranks[doc_id] = rank
+            cid = str(doc.get("id") or "")
+            ckey = _make_key(cid, doc_id, "lex")
+            candidate_docs[ckey] = doc
+            cand_doc_id[ckey] = doc_id
+            lex_scores[ckey] = float(score)
+            lex_ranks[ckey] = rank
 
         # 2. Semantic ANN cosine signal
-        sem_scores: dict[int, float] = {}
-        sem_ranks: dict[int, int] = {}
+        sem_scores: dict[str, float] = {}
+        sem_ranks: dict[str, int] = {}
         sem_hits: list[tuple[float, dict[str, Any]]] = []
         if mode != "lexical" and self.semantic_index is not None:
             sem_hits = self.semantic_index.search(
-                q_stripped, limit=candidate_k, kind_filter=kind_filter
+                q_stripped, limit=effective_k, kind_filter=kind_filter
             )
             for rank, (score, doc) in enumerate(sem_hits, start=1):
-                cid = str(doc.get("id", ""))
-                if cid and cid in chunk_id_to_doc_id:
-                    doc_id = chunk_id_to_doc_id[cid]
+                cid = str(doc.get("id") or "")
+                raw_doc_id = int(doc.get("doc_id", len(candidate_docs)))
+                existing_key = f"cid:{cid}" if cid and f"cid:{cid}" in candidate_docs else None
+                if existing_key is not None:
+                    ckey = existing_key
                 else:
-                    doc_id = int(doc.get("doc_id", len(candidate_docs)))
-                    candidate_docs[doc_id] = doc
-                    if cid:
-                        chunk_id_to_doc_id[cid] = doc_id
-                sem_scores[doc_id] = float(score)
-                sem_ranks[doc_id] = rank
+                    ckey = _make_key(cid, raw_doc_id, "sem")
+                    candidate_docs[ckey] = doc
+                    cand_doc_id[ckey] = raw_doc_id
+                sem_scores[ckey] = float(score)
+                sem_ranks[ckey] = rank
 
         if not candidate_docs:
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -404,9 +418,9 @@ class HybridFusionEngine:
             )
 
         # 3. Structural graph proximity signal
-        graph_scores: dict[int, float] = {}
-        graph_dists: dict[int, Optional[int]] = {}
-        graph_ranks: dict[int, int] = {}
+        graph_scores: dict[str, float] = {}
+        graph_dists: dict[str, Optional[int]] = {}
+        graph_ranks: dict[str, int] = {}
 
         if mode != "lexical" and self.graph_store is not None:
             # Interleave top lexical and semantic hits as implicit seed anchors.
@@ -427,72 +441,74 @@ class HybridFusionEngine:
                         seed_docs.append(d)
 
             raw_graph = self.graph_scorer.score_candidates(
-                candidate_docs,
+                candidate_docs,  # type: ignore[arg-type]
                 context_symbol_id=context_symbol_id,
                 context_file_path=context_file_path,
                 seed_docs=seed_docs[:3],
             )
-            reachable: list[tuple[float, int, int]] = []
-            for doc_id, (g_score, g_hop) in raw_graph.items():
-                graph_scores[doc_id] = g_score
-                graph_dists[doc_id] = g_hop
+            reachable: list[tuple[float, int, int, str]] = []
+            for ckey, (g_score, g_hop) in raw_graph.items():
+                key_s = str(ckey)
+                graph_scores[key_s] = g_score
+                graph_dists[key_s] = g_hop
                 if g_score > 0.0 and g_hop is not None:
-                    reachable.append((g_score, g_hop, doc_id))
+                    reachable.append((g_score, g_hop, cand_doc_id[key_s], key_s))
 
-            reachable.sort(key=lambda item: (-item[0], item[1], item[2]))
-            for rank, (_, _, doc_id) in enumerate(reachable, start=1):
-                graph_ranks[doc_id] = rank
+            reachable.sort(key=lambda item: (-item[0], item[1], item[2], item[3]))
+            for rank, (_, _, _, key_s) in enumerate(reachable, start=1):
+                graph_ranks[key_s] = rank
 
         # 4. Fuse signals
-        doc_ids = list(candidate_docs.keys())
-        fused_scores: dict[int, float] = {}
+        cand_keys = list(candidate_docs.keys())
+        fused_scores: dict[str, float] = {}
 
         if mode == "lexical":
-            for doc_id in doc_ids:
-                if doc_id in lex_scores:
-                    fused_scores[doc_id] = lex_scores[doc_id]
+            for ckey in cand_keys:
+                if ckey in lex_scores:
+                    fused_scores[ckey] = lex_scores[ckey]
         elif mode == "rrf":
             k_val = float(rrf_k)
-            for doc_id in doc_ids:
+            for ckey in cand_keys:
                 total = 0.0
-                if doc_id in lex_ranks:
-                    total += w_lex / (k_val + lex_ranks[doc_id])
-                if doc_id in sem_ranks:
-                    total += w_sem / (k_val + sem_ranks[doc_id])
-                if doc_id in graph_ranks:
-                    total += w_graph / (k_val + graph_ranks[doc_id])
-                fused_scores[doc_id] = total
+                if ckey in lex_ranks:
+                    total += w_lex / (k_val + lex_ranks[ckey])
+                if ckey in sem_ranks:
+                    total += w_sem / (k_val + sem_ranks[ckey])
+                if ckey in graph_ranks:
+                    total += w_graph / (k_val + graph_ranks[ckey])
+                fused_scores[ckey] = total
         else:  # mode == "linear"
-            lex_all = {d: lex_scores.get(d, 0.0) for d in doc_ids}
-            sem_all = {d: max(0.0, sem_scores.get(d, 0.0)) for d in doc_ids}
-            graph_all = {d: graph_scores.get(d, 0.0) for d in doc_ids}
+            lex_all = {k: lex_scores.get(k, 0.0) for k in cand_keys}
+            sem_all = {k: max(0.0, sem_scores.get(k, 0.0)) for k in cand_keys}
+            graph_all = {k: graph_scores.get(k, 0.0) for k in cand_keys}
 
-            lex_norm = _min_max_normalize(lex_all)
-            sem_norm = _min_max_normalize(sem_all)
-            graph_norm = _min_max_normalize(graph_all)
+            lex_norm = _min_max_normalize(lex_all)  # type: ignore[arg-type]
+            sem_norm = _min_max_normalize(sem_all)  # type: ignore[arg-type]
+            graph_norm = _min_max_normalize(graph_all)  # type: ignore[arg-type]
 
-            for doc_id in doc_ids:
-                fused_scores[doc_id] = (
-                    w_lex * lex_norm[doc_id]
-                    + w_sem * sem_norm[doc_id]
-                    + w_graph * graph_norm[doc_id]
+            for ckey in cand_keys:
+                fused_scores[ckey] = (
+                    w_lex * lex_norm[ckey]
+                    + w_sem * sem_norm[ckey]
+                    + w_graph * graph_norm[ckey]
                 )
 
         # 5. Rank & package FusedResult items
         ordered = sorted(
-            fused_scores.items(), key=lambda pair: (-pair[1], pair[0])
+            fused_scores.items(), key=lambda pair: (-pair[1], cand_doc_id[pair[0]], pair[0])
         )
         results: list[FusedResult] = []
-        for doc_id, final_score in ordered[:limit]:
-            doc = candidate_docs[doc_id]
+        for ckey, final_score in ordered[:limit]:
+            doc = candidate_docs[ckey]
+            doc_id = cand_doc_id[ckey]
             signals = SignalBreakdown(
-                lexical_score=lex_scores.get(doc_id, 0.0),
-                lexical_rank=lex_ranks.get(doc_id),
-                semantic_score=sem_scores.get(doc_id, 0.0),
-                semantic_rank=sem_ranks.get(doc_id),
-                graph_score=graph_scores.get(doc_id, 0.0),
-                graph_distance=graph_dists.get(doc_id),
-                graph_rank=graph_ranks.get(doc_id),
+                lexical_score=lex_scores.get(ckey, 0.0),
+                lexical_rank=lex_ranks.get(ckey),
+                semantic_score=sem_scores.get(ckey, 0.0),
+                semantic_rank=sem_ranks.get(ckey),
+                graph_score=graph_scores.get(ckey, 0.0),
+                graph_distance=graph_dists.get(ckey),
+                graph_rank=graph_ranks.get(ckey),
             )
             content = str(doc.get("content") or "")
             snippet = "\n".join(content.splitlines()[:5])

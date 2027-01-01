@@ -66,12 +66,35 @@ class RetrievalService:
         except (OSError, ValueError):
             return None
 
+    def _is_semantic_stale(
+        self,
+        vec: Optional[dict[str, Any]] = None,
+        lexical_generation: Optional[str] = None,
+    ) -> bool:
+        if self._semantic_stale:
+            return True
+        if vec is None:
+            vec = self._vector_manifest()
+        if vec is None:
+            return False
+        if lexical_generation is None:
+            try:
+                lexical_generation = self._reader().manifest.lexical_generation
+            except RuntimeError:
+                return False
+        lex_gen = str(lexical_generation or "")
+        vec_gen = str(vec.get("lexical_generation") or "")
+        return bool((lex_gen or vec_gen) and lex_gen != vec_gen)
+
     def _semantic_index(self) -> Optional[SemanticIndex]:
         with self._lock:
+            if self._is_semantic_stale():
+                self._close_semantic()
+                return None
             if self._semantic is not None and not self._semantic._closed:
                 return self._semantic
             self._semantic = None
-            if self._semantic_failed or self._semantic_stale or self._vector_manifest() is None:
+            if self._semantic_failed or self._vector_manifest() is None:
                 return None
             try:
                 self._semantic = SemanticIndex.open(self.index_dir)
@@ -122,6 +145,9 @@ class RetrievalService:
         manifest = reader.manifest
         vec = self._vector_manifest()
         has_semantic = vec is not None
+        semantic_stale = self._is_semantic_stale(
+            vec=vec, lexical_generation=manifest.lexical_generation
+        )
         semantic_vectors = 0
         if vec is not None:
             live = vec.get("live_count")
@@ -137,7 +163,9 @@ class RetrievalService:
             "tombstones_count": len(manifest.tombstones),
             "avg_doc_len": manifest.avg_doc_len,
             "last_indexed_commit": manifest.last_indexed_commit,
+            "lexical_generation": manifest.lexical_generation,
             "has_semantic_index": has_semantic,
+            "semantic_stale": semantic_stale,
             "semantic_vectors": semantic_vectors,
             "semantic_dim": int(vec.get("dim", 0)) if vec else 0,
             "semantic_provider": vec.get("provider") if vec else None,
@@ -155,7 +183,12 @@ class RetrievalService:
             data = dict(report.__dict__) if hasattr(report, "__dict__") else dict(report)
             stale = bool(
                 had_semantic
-                and (data.get("docs_added") or data.get("docs_tombstoned") or data.get("compacted"))
+                and (
+                    data.get("docs_added")
+                    or data.get("docs_tombstoned")
+                    or data.get("compacted")
+                    or self._is_semantic_stale()
+                )
             )
             if stale:
                 self._semantic_stale = True
@@ -174,9 +207,10 @@ class RetrievalService:
                         continue
                     doc_ids.append(doc_id)
                     docs.append(doc)
+            lex_gen = reader.manifest.lexical_generation
             self._close_semantic()
             index = SemanticIndex(self.index_dir, provider=get_embedding_provider(provider))
-            summary = index.build(docs, doc_ids=doc_ids)  # type: ignore[arg-type]
+            summary = index.build(docs, doc_ids=doc_ids, lexical_generation=lex_gen)  # type: ignore[arg-type]
             self._semantic = index
             self._semantic_stale = False
             return summary
