@@ -51,17 +51,18 @@ def main() -> int:
     from app.scanner import RepoScanner
 
     scanner = RepoScanner(repo_path)
-    scanner.scan_and_index()
-
-    toolbox = NousMCPToolbox(scanner)
-    if args.mine_memory:
-        DevelopmentMemoryMiner(scanner, toolbox.memory).mine()
-
-    server = toolbox.build_server()
+    toolbox = None
     try:
+        scanner.scan_and_index()
+        toolbox = NousMCPToolbox(scanner)
+        if args.mine_memory:
+            DevelopmentMemoryMiner(scanner, toolbox.memory).mine()
+
+        server = toolbox.build_server()
         server.serve_stdio(in_stream=sys.stdin, out_stream=protocol_out)
     finally:
-        toolbox.close()
+        if toolbox is not None:
+            toolbox.close()
         scanner.close()
     return 0
 

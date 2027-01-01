@@ -1,6 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import os
 from pathlib import Path
+import tempfile
 from typing import Dict, List, Optional, Tuple, Any
 from app.config import settings
 from app.parsers.factory import ParserFactory
@@ -25,11 +27,18 @@ class RepoScanner:
         self.factory = ParserFactory()
         self.file_asts: Dict[str, FileAST] = {}
 
-        # In single file mode, root_dir parent is used for path relativity
+        # In single file mode, root_dir parent is used for path relativity,
+        # while the persistent index goes into an isolated temp cache dir per file.
         self.base_dir = os.path.dirname(self.root_dir) if self.is_single_file else self.root_dir
         base_dir = self.base_dir
+        effective_index_dir = index_dir
+        if self.is_single_file and effective_index_dir is None:
+            file_hash = hashlib.sha256(self.root_dir.encode("utf-8")).hexdigest()[:16]
+            effective_index_dir = os.path.join(
+                tempfile.gettempdir(), "nous_single_file_indexes", file_hash
+            )
         self.graph_store = GraphStore(base_dir)
-        self.search_engine = PersistentSearchEngine(base_dir, index_dir=index_dir)
+        self.search_engine = PersistentSearchEngine(base_dir, index_dir=effective_index_dir)
         self.analyzer = CodeQualityAnalyzer(self.graph_store)
         self.git_analyzer = GitChurnAnalyzer(base_dir, self.graph_store)
         self.clone_detector = CodeCloneDetector(self.graph_store)

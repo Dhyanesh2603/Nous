@@ -8,6 +8,7 @@ Ripple Simulator, Git Archaeology, and Autonomous Analysts Hub.
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any, Optional
@@ -20,6 +21,14 @@ from app.context_compiler import ContextCompileRequest, ContextCompiler
 from app.mcp_server.protocol import MCPServer
 from app.memory import MemoryCreateRequest, RepositoryMemoryStore
 from app.retrieval.service import RetrievalService
+
+logger = logging.getLogger(__name__)
+
+_KNOWN_FILE_EXTS = {
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs",
+    ".java", ".kt", ".cs", ".cpp", ".cc", ".c", ".h", ".hpp", ".rb", ".php",
+    ".sql", ".json", ".yaml", ".yml", ".toml", ".md", ".txt", ".sh", ".env",
+}
 
 
 def _rel(path: str, repo_root: str) -> str:
@@ -139,8 +148,14 @@ class NousMCPToolbox:
             sym_lookup = {s.id: s for s in getattr(self.scanner.search_engine, "symbols", [])}
             callers: list[dict[str, Any]] = []
             callees: list[dict[str, Any]] = []
+            total_callers = 0
+            total_callees = 0
             if call_graph is not None and matched_sym.id in call_graph:
-                for cid in list(call_graph.predecessors(matched_sym.id))[:12]:
+                all_callers = list(call_graph.predecessors(matched_sym.id))
+                all_callees = list(call_graph.successors(matched_sym.id))
+                total_callers = len(all_callers)
+                total_callees = len(all_callees)
+                for cid in all_callers[:12]:
                     cs = sym_lookup.get(cid)
                     callers.append(
                         {
@@ -149,7 +164,7 @@ class NousMCPToolbox:
                             "signature": cs.signature if cs else None,
                         }
                     )
-                for tid in list(call_graph.successors(matched_sym.id))[:12]:
+                for tid in all_callees[:12]:
                     ts = sym_lookup.get(tid)
                     callees.append(
                         {
@@ -181,13 +196,13 @@ class NousMCPToolbox:
                 "lines": [matched_sym.start_line, matched_sym.end_line],
                 "signature": matched_sym.signature,
                 "docstring": matched_sym.docstring,
-                "complexity": getattr(matched_sym, "complexity", 1),
+                "complexity": getattr(matched_sym, "cyclomatic_complexity", 1),
                 "callers": callers,
                 "callees": callees,
                 "risk_summary": (
-                    f"High fan-in ({len(callers)} callers)"
-                    if len(callers) >= 3
-                    else f"{len(callers)} direct callers, {len(callees)} direct callees"
+                    f"High fan-in ({total_callers} callers)"
+                    if total_callers >= 3
+                    else f"{total_callers} direct callers, {total_callees} direct callees"
                 ),
                 "memories": memories,
             }
@@ -307,14 +322,23 @@ class NousMCPToolbox:
         limit = _as_int(args.get("limit"), 10)
 
         resolved_type, _, resolved_rel = self._resolve_target(str(target)) if target else (None, None, None)
-        files_hint = [resolved_rel] if resolved_rel else (
-            [str(target)] if target and ("/" in str(target) or "\\" in str(target) or "." in str(target)) else []
+        target_str = str(target).strip() if target else ""
+        looks_like_file = bool(
+            target_str
+            and (
+                "/" in target_str
+                or "\\" in target_str
+                or Path(target_str).suffix.lower() in _KNOWN_FILE_EXTS
+            )
         )
-        syms_hint = [str(target)] if target and resolved_type == "symbol" else (
-            [str(target)] if target and not files_hint else []
+        files_hint = [resolved_rel] if resolved_rel else ([target_str] if looks_like_file else [])
+        syms_hint = (
+            [target_str]
+            if target_str and (resolved_type == "symbol" or not files_hint)
+            else []
         )
         mem_hits = self.memory.search(
-            query=query or (str(target) if target else ""),
+            query=query or target_str,
             memory_type=category,  # type: ignore[arg-type]
             files=files_hint,
             symbols=syms_hint,
@@ -322,19 +346,22 @@ class NousMCPToolbox:
         )
 
         archaeology_data: Optional[dict[str, Any]] = None
-        if target:
+        if target_str:
             base_root = Path(self.base_dir).resolve()
-            arch_file = resolved_rel or str(target)
-            arch_sym = str(target) if resolved_type == "symbol" else None
+            arch_file = resolved_rel or target_str
+            arch_sym = target_str if resolved_type == "symbol" else None
             # Security: block path traversal outside repo root before invoking ArchaeologyEngine
             candidate_path = (base_root / arch_file).resolve()
             if not candidate_path.is_relative_to(base_root):
                 raise ValueError("Target path escapes repository root.")
             try:
-                arch_engine = ArchaeologyEngine(scanner=self.scanner)
+                arch_engine = ArchaeologyEngine(scanner=None)
+                arch_engine.scanner = self.scanner
+                arch_engine.root_dir = self.base_dir
                 arch_res = arch_engine.investigate(arch_file, symbol_name=arch_sym)
                 archaeology_data = arch_res.model_dump()
-            except Exception:
+            except Exception as exc:
+                logger.warning("[NousMCPToolbox] ArchaeologyEngine failed for %s: %s", arch_file, exc)
                 archaeology_data = None
 
         return {
@@ -557,6 +584,10 @@ class NousMCPToolbox:
                     "title": {"type": "string"},
                     "content": {"type": "string"},
                     "rationale": {"type": "string"},
+                    "alternatives": {"type": "array", "items": {"type": "string"}},
+                    "tradeoffs": {"type": "array", "items": {"type": "string"}},
+                    "root_cause": {"type": "string"},
+                    "fix_summary": {"type": "string"},
                     "linked_files": {"type": "array", "items": {"type": "string"}},
                     "linked_symbols": {"type": "array", "items": {"type": "string"}},
                     "tags": {"type": "array", "items": {"type": "string"}},

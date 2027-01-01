@@ -35,6 +35,8 @@ class AnalystVerdict(BaseModel):
     summary: str
     findings: list[AnalystFinding] = Field(default_factory=list)
     elapsed_ms: float = 0.0
+    degraded: bool = False
+    errors: list[str] = Field(default_factory=list)
 
 
 class AnalystsRunRequest(BaseModel):
