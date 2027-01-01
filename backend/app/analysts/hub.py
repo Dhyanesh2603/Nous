@@ -11,6 +11,7 @@ Coordinates Nous's 5 specialist static analysis engines:
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import time
 from typing import Any, Optional
@@ -35,6 +36,8 @@ from app.analysis.security_scanner import SecurityScanner
 from app.analysis.test_advisor import TestAdvisor
 from app.memory.models import MemoryRecord
 from app.memory.store import RepositoryMemoryStore
+
+logger = logging.getLogger(__name__)
 
 ANALYST_CATALOG: list[dict[str, str]] = [
     {
@@ -90,15 +93,36 @@ def _score_to_grade(score: int) -> str:
     return "F"
 
 
+def _strip_rel_prefix(path: str) -> str:
+    p = path.strip().replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    if p == "." or p.strip("/") == "":
+        return ""
+    return p
+
+
 def _norm_path(path: Optional[str], repo_root: str) -> Optional[str]:
     if not path:
         return None
-    if os.path.isabs(path):
+    p = path.strip().replace("\\", "/")
+    if not p:
+        return None
+    if os.path.isabs(p):
         try:
-            return os.path.relpath(path, repo_root).replace("\\", "/")
+            p = os.path.relpath(p, repo_root).replace("\\", "/")
         except ValueError:
-            return path.replace("\\", "/")
-    return path.replace("\\", "/").lstrip("./")
+            return p
+    return _strip_rel_prefix(p)
+
+
+def _strip_parens(symbol_name: Optional[str]) -> Optional[str]:
+    if not symbol_name:
+        return None
+    s = symbol_name.strip()
+    while s.endswith("()"):
+        s = s[:-2].rstrip()
+    return s or None
 
 
 def _in_scope(rel_path: Optional[str], scope_set: set[str]) -> bool:
@@ -107,7 +131,7 @@ def _in_scope(rel_path: Optional[str], scope_set: set[str]) -> bool:
     if not rel_path:
         return False
     rp = rel_path.lower()
-    return any(sf == rp or rp.endswith("/" + sf) or sf in rp for sf in scope_set)
+    return any(sf and (sf == rp or rp.endswith("/" + sf)) for sf in scope_set)
 
 
 def _compute_verdict(findings: list[AnalystFinding]) -> tuple[int, str, ShipVerdict, int, int]:
@@ -125,6 +149,23 @@ def _compute_verdict(findings: list[AnalystFinding]) -> tuple[int, str, ShipVerd
     else:
         status = "PASS"
     return score, grade, status, crit, high
+
+
+def _apply_degraded(
+    score: int,
+    grade: str,
+    status: ShipVerdict,
+    summary: str,
+    errors: list[str],
+) -> tuple[int, str, ShipVerdict, str, bool]:
+    if not errors:
+        return score, grade, status, summary, False
+    score = min(score, 89)
+    grade = _score_to_grade(score)
+    if status == "PASS":
+        status = "WARN"
+    summary = f"{summary} [DEGRADED: {len(errors)} engine(s) failed: {'; '.join(errors)}]"
+    return score, grade, status, summary, True
 
 
 class AutonomousAnalystsHub:
@@ -146,12 +187,15 @@ class AutonomousAnalystsHub:
     def _run_architecture(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
+        errors: list[str] = []
         root_dir = self.base_dir
         graph_store = self.scanner.graph_store
 
         # 1. Circular dependency cycles
         for idx, cycle in enumerate(getattr(graph_store, "cycles", []) or []):
-            rel_cycle = [_norm_path(p, root_dir) or p for p in cycle]
+            rel_cycle = [_norm_path(p, root_dir) or p for p in cycle if p]
+            if not rel_cycle:
+                continue
             if scope_set and not any(_in_scope(p, scope_set) for p in rel_cycle):
                 continue
             findings.append(
@@ -161,7 +205,7 @@ class AutonomousAnalystsHub:
                     severity="high" if len(rel_cycle) <= 3 else "critical",
                     title=f"Circular dependency ring ({len(rel_cycle)} files)",
                     description=f"Import cycle detected: {' -> '.join(rel_cycle + [rel_cycle[0]])}",
-                    relative_path=rel_cycle[0] if rel_cycle else None,
+                    relative_path=rel_cycle[0],
                     remediation="Break the cycle by extracting shared abstractions or inverting one dependency.",
                     metadata={"cycle": rel_cycle},
                 )
@@ -185,8 +229,9 @@ class AutonomousAnalystsHub:
                         remediation="Route cross-layer calls through an approved service/interface boundary.",
                     )
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[AnalystsHub] ArchitectureRulesEngine failed: %s", exc)
+            errors.append(f"ArchitectureRulesEngine: {exc}")
 
         style_summary = ""
         try:
@@ -199,15 +244,21 @@ class AutonomousAnalystsHub:
             raw_style = getattr(style_rep, "primary_style", "Modular")
             style_val = raw_style.value if hasattr(raw_style, "value") else str(raw_style)
             style_summary = f" Detected style: {style_val}."
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[AnalystsHub] ArchitectureDetector failed: %s", exc)
+            errors.append(f"ArchitectureDetector: {exc}")
 
         score, grade, status, crit, high = _compute_verdict(findings)
         summary = (
             f"Found {len(findings)} architectural issues ({crit} critical, {high} high).{style_summary}"
             if findings
-            else f"Architecture boundaries are clean with zero cycles or rule violations.{style_summary}"
+            else (
+                f"Architecture check incomplete due to engine errors.{style_summary}"
+                if errors
+                else f"Architecture boundaries are clean with zero cycles or rule violations.{style_summary}"
+            )
         )
+        score, grade, status, summary, degraded = _apply_degraded(score, grade, status, summary, errors)
         return AnalystVerdict(
             analyst="architecture",
             display_name="Architecture Analyst",
@@ -220,11 +271,14 @@ class AutonomousAnalystsHub:
             summary=summary,
             findings=findings,
             elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            degraded=degraded,
+            errors=errors,
         )
 
     def _run_security(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
+        errors: list[str] = []
         root_dir = self.base_dir
         effective_scope = set(scope_set)
         if getattr(self.scanner, "is_single_file", False) and not effective_scope:
@@ -251,8 +305,9 @@ class AutonomousAnalystsHub:
                         metadata={"cwe": vuln.cwe, "category": vuln.category},
                     )
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[AnalystsHub] SecurityScanner failed: %s", exc)
+            errors.append(f"SecurityScanner: {exc}")
 
         try:
             df_report = DataFlowAnalyzer(
@@ -282,15 +337,21 @@ class AutonomousAnalystsHub:
                         remediation="Validate and sanitize untrusted inputs before passing to sensitive sinks.",
                     )
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[AnalystsHub] DataFlowAnalyzer failed: %s", exc)
+            errors.append(f"DataFlowAnalyzer: {exc}")
 
         score, grade, status, crit, high = _compute_verdict(findings)
         summary = (
             f"Identified {len(findings)} security/taint findings ({crit} critical, {high} high)."
             if findings
-            else "No hardcoded secrets, injection risks, or unsafe taint chains detected."
+            else (
+                "Security scan incomplete due to engine errors."
+                if errors
+                else "No hardcoded secrets, injection risks, or unsafe taint chains detected."
+            )
         )
+        score, grade, status, summary, degraded = _apply_degraded(score, grade, status, summary, errors)
         return AnalystVerdict(
             analyst="security",
             display_name="Security Analyst",
@@ -303,11 +364,14 @@ class AutonomousAnalystsHub:
             summary=summary,
             findings=findings,
             elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            degraded=degraded,
+            errors=errors,
         )
 
     def _run_performance(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
+        errors: list[str] = []
         root_dir = self.base_dir
         effective_scope = set(scope_set)
         if getattr(self.scanner, "is_single_file", False) and not effective_scope:
@@ -334,15 +398,21 @@ class AutonomousAnalystsHub:
                         metadata={"issue_type": issue.issue_type},
                     )
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[AnalystsHub] PerformanceAnalyzer failed: %s", exc)
+            errors.append(f"PerformanceAnalyzer: {exc}")
 
         score, grade, status, crit, high = _compute_verdict(findings)
         summary = (
             f"Detected {len(findings)} performance hotspots ({high} high)."
             if findings
-            else "No N+1 queries, blocking async I/O, or nested-loop bottlenecks detected."
+            else (
+                "Performance scan incomplete due to engine errors."
+                if errors
+                else "No N+1 queries, blocking async I/O, or nested-loop bottlenecks detected."
+            )
         )
+        score, grade, status, summary, degraded = _apply_degraded(score, grade, status, summary, errors)
         return AnalystVerdict(
             analyst="performance",
             display_name="Performance Analyst",
@@ -355,11 +425,14 @@ class AutonomousAnalystsHub:
             summary=summary,
             findings=findings,
             elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            degraded=degraded,
+            errors=errors,
         )
 
     def _run_refactoring(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
+        errors: list[str] = []
         root_dir = self.base_dir
 
         try:
@@ -378,7 +451,7 @@ class AutonomousAnalystsHub:
                         description=rec.description,
                         relative_path=rel,
                         line_number=rec.line_number,
-                        symbol_name=rec.target_symbol_or_file,
+                        symbol_name=_strip_parens(rec.target_symbol_or_file),
                         remediation=rec.suggested_transformation,
                         metadata={"effort_hours": rec.estimated_effort_hours},
                     )
@@ -386,8 +459,9 @@ class AutonomousAnalystsHub:
                 added_ref += 1
                 if added_ref >= 15:
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[AnalystsHub] RefactoringAdvisor failed: %s", exc)
+            errors.append(f"RefactoringAdvisor: {exc}")
 
         try:
             clone_report = CodeCloneDetector(self.scanner.graph_store).detect_clones()
@@ -415,8 +489,9 @@ class AutonomousAnalystsHub:
                 added_clones += 1
                 if added_clones >= 8:
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[AnalystsHub] CodeCloneDetector failed: %s", exc)
+            errors.append(f"CodeCloneDetector: {exc}")
 
         try:
             dead_report = DeadCodeDetector(
@@ -443,7 +518,7 @@ class AutonomousAnalystsHub:
                         ),
                         relative_path=rel,
                         line_number=getattr(item, "line_number", getattr(item, "start_line", None)),
-                        symbol_name=sym_name,
+                        symbol_name=_strip_parens(sym_name),
                         remediation=getattr(
                             item,
                             "suggested_remediation",
@@ -454,15 +529,21 @@ class AutonomousAnalystsHub:
                 added_dead += 1
                 if added_dead >= 10:
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[AnalystsHub] DeadCodeDetector failed: %s", exc)
+            errors.append(f"DeadCodeDetector: {exc}")
 
         score, grade, status, crit, high = _compute_verdict(findings)
         summary = (
             f"Found {len(findings)} maintainability/refactoring items ({crit} critical, {high} high)."
             if findings
-            else "Maintainability is clean — no major code smells, clones, or dead code detected."
+            else (
+                "Refactoring scan incomplete due to engine errors."
+                if errors
+                else "Maintainability is clean — no major code smells, clones, or dead code detected."
+            )
         )
+        score, grade, status, summary, degraded = _apply_degraded(score, grade, status, summary, errors)
         return AnalystVerdict(
             analyst="refactoring",
             display_name="Refactoring Analyst",
@@ -475,11 +556,14 @@ class AutonomousAnalystsHub:
             summary=summary,
             findings=findings,
             elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            degraded=degraded,
+            errors=errors,
         )
 
     def _run_testing(self, scope_set: set[str]) -> AnalystVerdict:
         t0 = time.perf_counter()
         findings: list[AnalystFinding] = []
+        errors: list[str] = []
         root_dir = self.base_dir
 
         try:
@@ -494,20 +578,21 @@ class AutonomousAnalystsHub:
                     if cand.risk_tier.lower() == "critical"
                     else "medium" if cand.risk_tier.lower() == "high" else "low"
                 )
+                clean_sym = _strip_parens(cand.symbol_name) or cand.symbol_name
                 findings.append(
                     AnalystFinding(
                         id=cand.id,
                         analyst="testing",
                         severity=sev,
-                        title=f"Untested {cand.risk_tier}-Risk Symbol: {cand.symbol_name}",
+                        title=f"Untested {cand.risk_tier}-Risk Symbol: {clean_sym}",
                         description=(
                             f"{cand.reason_for_testing} (complexity={cand.cyclomatic_complexity}, "
                             f"callers={cand.in_degree_callers_count})"
                         ),
                         relative_path=rel,
                         line_number=cand.line_number,
-                        symbol_name=cand.symbol_name,
-                        remediation=f"Add {cand.recommended_framework} unit tests covering `{cand.symbol_name}`.",
+                        symbol_name=clean_sym,
+                        remediation=f"Add {cand.recommended_framework} unit tests covering `{clean_sym}`.",
                         metadata={
                             "framework": cand.recommended_framework,
                             "risk_score": cand.risk_score,
@@ -517,15 +602,21 @@ class AutonomousAnalystsHub:
                 added_tests += 1
                 if added_tests >= 12:
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[AnalystsHub] TestAdvisor failed: %s", exc)
+            errors.append(f"TestAdvisor: {exc}")
 
         score, grade, status, crit, high = _compute_verdict(findings)
         summary = (
             f"Flagged {len(findings)} untested risk candidates ({high} high-priority)."
             if findings
-            else "All critical/high-fan-in symbols have adequate test coverage signals."
+            else (
+                "Testing analysis incomplete due to engine errors."
+                if errors
+                else "All critical/high-fan-in symbols have adequate test coverage signals."
+            )
         )
+        score, grade, status, summary, degraded = _apply_degraded(score, grade, status, summary, errors)
         return AnalystVerdict(
             analyst="testing",
             display_name="Testing Analyst",
@@ -538,19 +629,26 @@ class AutonomousAnalystsHub:
             summary=summary,
             findings=findings,
             elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            degraded=degraded,
+            errors=errors,
         )
 
     def run(self, request: Optional[AnalystsRunRequest] = None) -> AnalystsHubReport:
         t0 = time.perf_counter()
         req = request or AnalystsRunRequest()
-        selected: list[AnalystName] = req.analysts or [
-            "architecture",
-            "security",
-            "performance",
-            "refactoring",
-            "testing",
-        ]
-        scope_clean = [f.replace("\\", "/").lstrip("./") for f in req.scope_files if f.strip()]
+        selected: list[AnalystName] = list(
+            dict.fromkeys(
+                req.analysts
+                or [
+                    "architecture",
+                    "security",
+                    "performance",
+                    "refactoring",
+                    "testing",
+                ]
+            )
+        )
+        scope_clean = [cleaned for f in req.scope_files if f.strip() and (cleaned := _strip_rel_prefix(f))]
         scope_set = {f.lower() for f in scope_clean}
 
         runners = {
@@ -590,23 +688,23 @@ class AutonomousAnalystsHub:
                 fp = "analyst_" + hashlib.sha256(
                     f"{finding.analyst}|{finding.title}|{finding.relative_path}".encode("utf-8")
                 ).hexdigest()[:20]
-                if self.memory_store.has_fingerprint(fp):
-                    continue
-                self.memory_store.add(
+                clean_sym = _strip_parens(finding.symbol_name)
+                _, added = self.memory_store.add_if_absent(
                     MemoryRecord(
                         memory_type="architecture" if finding.analyst == "architecture" else "development",
                         title=f"[{finding.analyst.upper()}] {finding.title}",
                         content=finding.description,
                         rationale=finding.remediation or "Recorded by Nous Autonomous Analysts Hub.",
                         linked_files=[finding.relative_path] if finding.relative_path else [],
-                        linked_symbols=[finding.symbol_name] if finding.symbol_name else [],
+                        linked_symbols=[clean_sym] if clean_sym else [],
                         tags=["analyst", finding.analyst, finding.severity],
                         source="agent",
                         confidence=0.9,
                         fingerprint=fp,
                     )
                 )
-                memories_recorded += 1
+                if added:
+                    memories_recorded += 1
 
         return AnalystsHubReport(
             scope_mode="scoped" if scope_clean else "full_repo",
