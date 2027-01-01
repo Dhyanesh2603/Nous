@@ -305,7 +305,11 @@ class DataFlowAnalyzer:
 
             # Traverse callee successors in call graph
             next_sym = None
-            if self.graph_store and self.graph_store.call_graph.has_node(current_sym.id):
+            if (
+                self.graph_store
+                and self.graph_store.call_builder
+                and self.graph_store.call_graph.has_node(current_sym.id)
+            ):
                 callees = list(self.graph_store.call_graph.successors(current_sym.id))
                 for c_id in callees:
                     if c_id not in visited_symbols:

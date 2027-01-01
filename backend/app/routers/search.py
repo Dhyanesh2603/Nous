@@ -86,6 +86,8 @@ def hybrid_search_endpoint(request: HybridSearchRequest) -> Dict[str, Any]:
             context_symbol=request.context_symbol,
             kind=request.kind,
         )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -100,6 +102,8 @@ def dsl_search_endpoint(request: DSLSearchRequest):
             status_code=422,
             content={"detail": str(exc), "position": exc.position},
         )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/query")
@@ -119,6 +123,8 @@ def smart_query_endpoint(request: SmartQueryRequest):
             status_code=422,
             content={"detail": str(exc), "position": exc.position},
         )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -126,17 +132,23 @@ def smart_query_endpoint(request: SmartQueryRequest):
 @router.post("/ask")
 def ask_codebase_endpoint(request: AgentAskRequest) -> Dict[str, Any]:
     service = _get_retrieval_service()
-    return service.ask(
-        question=request.question,
-        max_steps=request.max_steps,
-        use_llm=request.use_llm,
-    )
+    try:
+        return service.ask(
+            question=request.question,
+            max_steps=request.max_steps,
+            use_llm=request.use_llm,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/index/status")
 def index_status_endpoint() -> Dict[str, Any]:
     service = _get_retrieval_service()
-    return service.index_status()
+    try:
+        return service.index_status()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/index/update")
@@ -147,6 +159,8 @@ def index_update_endpoint(request: IndexUpdateRequest) -> Dict[str, Any]:
             mode=request.mode,
             auto_compact=request.auto_compact,
         )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -156,5 +170,7 @@ def index_embed_endpoint(request: IndexEmbedRequest) -> Dict[str, Any]:
     service = _get_retrieval_service()
     try:
         return service.build_semantic_index(provider=request.provider)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))

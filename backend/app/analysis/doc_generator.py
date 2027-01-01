@@ -107,7 +107,7 @@ The codebase is partitioned into distinct functional modules:
         )
 
         # 3. API & Endpoints Catalog
-        api_routes = getattr(self.scanner.fact_store, "route_handlers", []) if self.scanner.fact_store else []
+        api_routes = getattr(self.scanner.fact_store, "routes", []) if self.scanner.fact_store else []
         api_md = f"""# API Reference & Route Endpoints Catalog
 
 Total registered HTTP endpoints detected across controllers and routers: **{len(api_routes)}**

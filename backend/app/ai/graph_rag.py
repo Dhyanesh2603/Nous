@@ -34,6 +34,11 @@ class GraphRAGContextBuilder:
     def __init__(self, scanner: RepoScanner):
         self.scanner = scanner
 
+    def _rel_path(self, path: str, file_ast: Optional[FileAST]) -> str:
+        if file_ast and file_ast.relative_path:
+            return file_ast.relative_path.replace("\\", "/")
+        return path.replace("\\", "/")
+
     def build_context(self, query: str, focus_node_id: Optional[str] = None, max_hops: int = 2) -> GraphRAGContext:
         keywords = self._extract_keywords(query)
         if focus_node_id:
@@ -45,32 +50,50 @@ class GraphRAGContextBuilder:
 
         # 1. Search AST Symbols & Files
         for path, file_ast in self.scanner.file_asts.items():
-            path_lower = path.lower()
-            # Check file match
-            if any(k in path_lower for k in keywords):
+            rel_path = self._rel_path(path, file_ast)
+            rel_lower = rel_path.lower()
+            # Check file match against relative path (avoid matching parent host dirs)
+            if any(k in rel_lower for k in keywords):
                 seed_files.add(path)
 
             for sym in file_ast.symbols:
                 sym_name_lower = sym.name.lower()
                 sym_doc_lower = (sym.docstring or "").lower()
-                
+
                 # Check symbol name or docstring match
                 if any(k in sym_name_lower or k in sym_doc_lower for k in keywords):
                     seed_symbols.append(sym)
                     seed_files.add(path)
 
-                # Check route handler attributes if any
-                if sym.kind in ("route", "controller", "endpoint") or "route" in sym_name_lower:
-                    matching_routes.append({
-                        "name": sym.name,
-                        "file": path,
-                        "line": sym.start_line,
-                        "kind": sym.kind
-                    })
+        # Wire verified route facts from fact_store if available
+        fact_store = getattr(self.scanner, "fact_store", None)
+        for route in getattr(fact_store, "routes", []) or []:
+            r_path = getattr(route, "route_path", "")
+            r_handler = getattr(route, "handler_name", "")
+            r_rel = (getattr(route, "relative_path", "") or "").replace("\\", "/")
+            r_file = getattr(route, "file_path", "")
+            if not keywords or any(
+                k in r_path.lower() or k in r_handler.lower() or k in r_rel.lower()
+                for k in keywords
+            ):
+                matching_routes.append({
+                    "method": getattr(route, "http_method", ""),
+                    "path": r_path,
+                    "handler": r_handler,
+                    "file": r_rel or r_file,
+                    "line": getattr(route, "line_number", 1),
+                })
+                if r_file in self.scanner.file_asts:
+                    seed_files.add(r_file)
 
         # If no specific seeds found, include top central / entry files
         if not seed_files:
             seed_files = set(list(self.scanner.file_asts.keys())[:10])
+
+        seed_rel_files = [
+            self._rel_path(f, self.scanner.file_asts.get(f))
+            for f in seed_files
+        ]
 
         # 2. Extract Call Chains & Invocations
         call_chains: List[Dict[str, Any]] = []
@@ -78,9 +101,10 @@ class GraphRAGContextBuilder:
             file_ast = self.scanner.file_asts.get(file_path)
             if not file_ast:
                 continue
+            rel_path = self._rel_path(file_path, file_ast)
             for call in file_ast.calls[:8]:
                 call_chains.append({
-                    "caller_file": file_path,
+                    "caller_file": rel_path,
                     "caller_symbol": call.caller_symbol_id or "global",
                     "callee": call.callee_name,
                     "line": call.line_number,
@@ -92,8 +116,9 @@ class GraphRAGContextBuilder:
         for f in list(seed_files)[:20]:
             file_ast = self.scanner.file_asts.get(f)
             if file_ast:
+                rel_path = self._rel_path(f, file_ast)
                 nodes.append({
-                    "id": f,
+                    "id": rel_path,
                     "language": file_ast.language,
                     "loc": file_ast.line_count,
                     "symbols_count": len(file_ast.symbols),
@@ -101,7 +126,7 @@ class GraphRAGContextBuilder:
                 for imp in file_ast.imports[:5]:
                     imported_names = [s.name for s in imp.imported_symbols]
                     edges.append({
-                        "source": f,
+                        "source": rel_path,
                         "target_module": imp.source_module,
                         "imported_symbols": imported_names,
                     })
@@ -113,15 +138,16 @@ class GraphRAGContextBuilder:
         formatted_prompt = self._format_prompt_context(
             query=query,
             frameworks=frameworks,
-            seed_files=list(seed_files),
+            seed_files=seed_rel_files,
             seed_symbols=seed_symbols[:20],
             call_chains=call_chains[:25],
             edges=edges[:30],
+            routes=matching_routes[:15],
         )
 
         return GraphRAGContext(
             query=query,
-            seed_files=list(seed_files),
+            seed_files=seed_rel_files,
             seed_symbols=seed_symbols,
             call_chains=call_chains,
             dependency_subgraph={"nodes": nodes, "edges": edges},
@@ -130,31 +156,50 @@ class GraphRAGContextBuilder:
         )
 
     def _extract_keywords(self, query: str) -> List[str]:
-        words = re.findall(r"\b[A-Za-z0-9_-]{3,}\b", query.lower())
+        q_lower = query.lower()
+        words = re.findall(r"\b[A-Za-z0-9_-]{3,}\b", q_lower)
+        short_domain_tokens = {
+            "db", "ui", "io", "id", "ai", "ml", "ci", "cd", "pr",
+            "js", "ts", "py", "go", "rs", "os", "fs", "kv", "ip", "ws",
+        }
+        short_hits = [
+            tok for tok in re.findall(r"\b[A-Za-z0-9]{2}\b", q_lower)
+            if tok in short_domain_tokens
+        ]
         stopwords = {
             "how", "what", "where", "does", "this", "that", "with", "from",
             "the", "and", "for", "are", "can", "explain", "show", "tell",
             "code", "repo", "project", "work", "file", "call", "path"
         }
-        return [w for w in words if w not in stopwords]
+        result: List[str] = []
+        seen: Set[str] = set()
+        for w in words + short_hits:
+            if w not in stopwords and w not in seen:
+                seen.add(w)
+                result.append(w)
+        return result
 
     def _detect_frameworks(self) -> List[str]:
-        frameworks = set()
-        for path in self.scanner.file_asts.keys():
-            p = path.lower()
-            if "fastapi" in p or "flask" in p or "django" in p:
+        frameworks: Set[str] = set()
+        for path, file_ast in self.scanner.file_asts.items():
+            rel = self._rel_path(path, file_ast).lower()
+            imports = {
+                (imp.source_module or "").lower().split(".")[0]
+                for imp in getattr(file_ast, "imports", [])
+            }
+            if imports & {"fastapi", "flask", "django", "starlette"}:
                 frameworks.add("Python Web (FastAPI/Flask/Django)")
-            if "react" in p or p.endswith(".tsx") or p.endswith(".jsx"):
+            if "react" in imports or rel.endswith((".tsx", ".jsx")):
                 frameworks.add("React UI")
-            if "express" in p or "nest" in p:
+            if imports & {"express", "@nestjs/core", "nestjs"}:
                 frameworks.add("Node.js / Express")
-            if p.endswith(".vue"):
+            if rel.endswith(".vue") or "vue" in imports:
                 frameworks.add("Vue.js")
-            if p.endswith(".go"):
+            if rel.endswith(".go"):
                 frameworks.add("Go Service")
-            if p.endswith(".rs"):
+            if rel.endswith(".rs"):
                 frameworks.add("Rust Engine")
-        return list(frameworks) or ["Polyglot Architecture"]
+        return sorted(frameworks) or ["Polyglot Architecture"]
 
     def _format_prompt_context(
         self,
@@ -164,11 +209,17 @@ class GraphRAGContextBuilder:
         seed_symbols: List[ASTSymbol],
         call_chains: List[Dict[str, Any]],
         edges: List[Dict[str, Any]],
+        routes: Optional[List[Dict[str, Any]]] = None,
     ) -> str:
         sections = []
         sections.append("=== VERIFIED REPOSITORY FACTS ===")
         sections.append(f"Detected Frameworks: {', '.join(frameworks)}")
         sections.append(f"Relevant Files ({len(seed_files)}): {', '.join(seed_files[:15])}")
+
+        if routes:
+            sections.append("\n=== MATCHING API ROUTES ===")
+            for r in routes:
+                sections.append(f"- {r['method']} {r['path']} -> `{r['handler']}` ({r['file']}:{r['line']})")
 
         if seed_symbols:
             sections.append("\n=== MATCHING AST SYMBOLS & DECLARATIONS ===")

@@ -223,8 +223,8 @@ class ApiDependencyMapper:
                 for pat, desc in self.OUTBOUND_HTTP_PATTERNS:
                     m = re.search(pat, line, re.IGNORECASE)
                     if m:
-                        method = m.group(1).upper() if len(m.groups()) >= 1 and m.group(1) else "GET"
-                        url = m.group(2) if len(m.groups()) >= 2 and m.group(2) else "/api"
+                        method = (m.group(1) or m.group(2) or "GET").upper()
+                        url = m.group(3) if len(m.groups()) >= 3 and m.group(3) else "/api"
 
                         # Check if internal service call
                         is_internal = any(ep.path in url or (url.startswith("/") and ep.path.startswith(url)) for ep in endpoints)
