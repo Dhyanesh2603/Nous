@@ -69,6 +69,7 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
   const [indexStatus, setIndexStatus] = useState<RetrievalIndexStatus | null>(null);
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [analysts, setAnalysts] = useState<AnalystsHubReport | null>(null);
+  const [analystsError, setAnalystsError] = useState(false);
 
   const repoName = currentRepoPath
     ? currentRepoPath.split(/[/\\]/).filter(Boolean).pop() || 'Repository'
@@ -81,6 +82,7 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
     setIndexStatus(null);
     setMemories([]);
     setAnalysts(null);
+    setAnalystsError(false);
 
     fetchFrameworkOverview()
       .then((res) => !cancelled && setFrameworks(res))
@@ -95,8 +97,15 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
       .then((res) => !cancelled && setMemories(res.memories || []))
       .catch(() => {});
     runAutonomousAnalysts({ record_to_memory: false })
-      .then((res) => !cancelled && setAnalysts(res))
-      .catch(() => {});
+      .then((res) => {
+        if (!cancelled) {
+          setAnalysts(res);
+          setAnalystsError(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAnalystsError(true);
+      });
 
     return () => {
       cancelled = true;
@@ -176,10 +185,10 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
                 </span>
                 <div className="text-left">
                   <StatusBadge tone={verdictTone}>
-                    {analysts ? analysts.ship_verdict : 'AUDITING'}
+                    {analysts ? analysts.ship_verdict : analystsError ? 'UNAVAILABLE' : 'AUDITING'}
                   </StatusBadge>
                   <div style={{ color: 'var(--text-muted)' }} className="text-[11px] font-mono mt-0.5">
-                    {analysts ? `${analysts.overall_score}/100` : '5 analysts'}
+                    {analysts ? `${analysts.overall_score}/100` : analystsError ? 'Open to retry' : '5 analysts'}
                   </div>
                 </div>
               </button>
