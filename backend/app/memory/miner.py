@@ -10,6 +10,7 @@ engines without duplicating existing memories:
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 from typing import Any
 
@@ -17,10 +18,21 @@ from app.analysis.archaeology import LegacyFlagDetector
 from app.memory.models import MemoryMineReport, MemoryRecord
 from app.memory.store import RepositoryMemoryStore
 
+logger = logging.getLogger(__name__)
+
 
 def _make_fingerprint(*parts: str) -> str:
     h = hashlib.sha256("|".join(parts).encode("utf-8", errors="replace")).hexdigest()
     return f"mine_{h[:20]}"
+
+
+def _safe_rel(path: str, repo_root: str) -> str:
+    if os.path.isabs(path):
+        try:
+            return os.path.relpath(path, repo_root).replace("\\", "/")
+        except ValueError:
+            return path.replace("\\", "/")
+    return path.replace("\\", "/")
 
 
 class DevelopmentMemoryMiner:
@@ -41,11 +53,11 @@ class DevelopmentMemoryMiner:
 
         def _try_add(record: MemoryRecord) -> None:
             nonlocal skipped
-            if record.fingerprint and self.store.has_fingerprint(record.fingerprint):
+            saved, added = self.store.add_if_absent(record)
+            if added:
+                added_ids.append(saved.id)
+            else:
                 skipped += 1
-                return
-            saved = self.store.add(record)
-            added_ids.append(saved.id)
 
         # 1. Mine Git churn hotspots (when git_analyzer is available)
         git_analyzer = getattr(self.scanner, "git_analyzer", None)
@@ -91,8 +103,8 @@ class DevelopmentMemoryMiner:
                             },
                         )
                         _try_add(rec)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("[DevelopmentMemoryMiner] Git churn mining failed: %s", exc)
 
         # 2. Mine legacy safety flags (DO_NOT_REMOVE, HACK, FIXME, WORKAROUND)
         detector = LegacyFlagDetector()
@@ -137,25 +149,23 @@ class DevelopmentMemoryMiner:
         cycles = getattr(graph_store, "cycles", []) if graph_store is not None else []
         sources_scanned["dependency_cycles"] = len(cycles)
         for cycle in cycles[:10]:
-            rel_cycle = sorted(
-                os.path.relpath(p, repo_root).replace("\\", "/") if os.path.isabs(p) else p.replace("\\", "/")
-                for p in cycle
-            )
-            if not rel_cycle:
+            ordered_cycle = [_safe_rel(p, repo_root) for p in cycle if p]
+            if not ordered_cycle:
                 continue
-            fp = _make_fingerprint("dep_cycle", *rel_cycle)
-            chain = " -> ".join(rel_cycle + [rel_cycle[0]])
+            canonical_cycle = sorted(ordered_cycle)
+            fp = _make_fingerprint("dep_cycle", *canonical_cycle)
+            chain = " -> ".join(ordered_cycle + [ordered_cycle[0]])
             rec = MemoryRecord(
                 memory_type="architecture",
-                title=f"Circular Dependency Ring ({len(rel_cycle)} files)",
+                title=f"Circular Dependency Ring ({len(ordered_cycle)} files)",
                 content=f"Known circular import cycle detected across modules: {chain}.",
                 rationale="Changes in any file within a dependency cycle propagate bidirectionally and complicate refactoring/testing.",
-                linked_files=rel_cycle,
+                linked_files=canonical_cycle,
                 tags=["cycle", "architecture-risk", "dependency"],
                 source="auto_mined",
                 confidence=1.0,
                 fingerprint=fp,
-                metadata={"cycle_length": len(rel_cycle)},
+                metadata={"cycle_length": len(ordered_cycle)},
             )
             _try_add(rec)
 

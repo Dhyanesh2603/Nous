@@ -6,8 +6,10 @@ agents instead of forcing agents to read an entire repository.
 
 from __future__ import annotations
 
+import logging
 import math
 import os
+import re
 import time
 from typing import Any, Optional
 
@@ -23,6 +25,8 @@ from app.context_compiler.models import (
 )
 from app.memory.store import RepositoryMemoryStore
 from app.retrieval.service import RetrievalService
+
+logger = logging.getLogger(__name__)
 
 # Section budget weights per task type (sum == 1.0)
 TASK_BUDGET_PROFILES: dict[TaskType, dict[str, float]] = {
@@ -93,6 +97,21 @@ def estimate_tokens(text: str) -> int:
     return max(1, math.ceil(len(text) / 4))
 
 
+def _norm_rel(path: str) -> str:
+    p = path.strip().replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    if p == "." or p.strip("/") == "":
+        return ""
+    return p
+
+
+def _code_fence(code: str) -> str:
+    runs = re.findall(r"`+", code or "")
+    max_run = max((len(r) for r in runs), default=0)
+    return "`" * max(3, max_run + 1)
+
+
 def _trim_to_token_budget(text: str, max_tokens: int) -> str:
     if max_tokens <= 0:
         return ""
@@ -150,22 +169,26 @@ class ContextCompiler:
         raw_tokens, raw_files = self._compute_raw_repo_tokens()
         profile = TASK_BUDGET_PROFILES[request.task_type]
 
-        # Reserve small overhead for top-level markdown header
+        # Reserve small overhead for top-level markdown header; clamp long task text
+        # so sections still retain usable budget at small token_budget values.
+        max_task_tokens = max(20, int(request.token_budget * 0.2))
+        task_display = _trim_to_token_budget(request.task, max_task_tokens)
         header_md = (
             f"# Nous Compiled Context Package\n"
-            f"- **Task**: {request.task}\n"
+            f"- **Task**: {task_display}\n"
             f"- **Task Type**: `{request.task_type}`\n"
             f"- **Token Budget**: `{request.token_budget}` tokens\n"
         )
         header_tokens = estimate_tokens(header_md)
-        usable_budget = max(200, request.token_budget - header_tokens - 25)
-        budgets = {k: max(40, int(usable_budget * w)) for k, w in profile.items()}
+        usable_budget = max(60, request.token_budget - header_tokens - 25)
+        budgets = {k: max(1, int(usable_budget * w)) for k, w in profile.items()}
 
         # ------------------------------------------------------------------
         # 1. Retrieve Primary Ranked AST Chunks via 3-signal Hybrid Fusion
         # ------------------------------------------------------------------
-        context_file = request.focus_files[0] if request.focus_files else None
-        context_symbol = request.focus_symbols[0] if request.focus_symbols else None
+        norm_focus_files = [nf for ff in request.focus_files if ff and (nf := _norm_rel(ff))]
+        context_file = norm_focus_files[0] if norm_focus_files else None
+        context_symbol = next((s.strip() for s in request.focus_symbols if s and s.strip()), None)
         fusion_res = self._retrieval.hybrid_search(
             query=request.task,
             method=request.fusion_method,
@@ -187,14 +210,13 @@ class ContextCompiler:
         anchor_symbol_ids: list[str] = []
 
         # Ensure explicitly focused files appear first
-        for ff in request.focus_files:
-            nf = ff.replace("\\", "/")
+        for nf in norm_focus_files:
             if nf not in seen_files:
                 seen_files.add(nf)
                 relevant_files_set.append(nf)
 
         for hit in raw_hits:
-            rel = (hit.get("relative_path") or "").replace("\\", "/")
+            rel = _norm_rel(hit.get("relative_path") or "")
             sym_name = hit.get("symbol_name") or os.path.basename(rel)
             sym_kind = hit.get("symbol_kind") or "block"
             start_line = hit.get("start_line", 1)
@@ -202,20 +224,27 @@ class ContextCompiler:
             doc_id = hit.get("doc_id")
             full_code = hit.get("snippet", "")
             if reader is not None and not reader.is_closed and isinstance(doc_id, int):
-                doc = reader.get_document(doc_id)
-                if doc and doc.get("content"):
-                    full_code = doc["content"]
+                try:
+                    doc = reader.get_document(doc_id)
+                    if doc and doc.get("content"):
+                        full_code = doc["content"]
+                except Exception as exc:
+                    logger.warning("[ContextCompiler] Failed reading doc_id=%s: %s", doc_id, exc)
 
+            code_body = full_code.strip()
+            fence = _code_fence(code_body)
             block = (
                 f"### `{sym_name}` ({sym_kind}) — `{rel}:{start_line}-{end_line}`\n"
                 f"_Why ranked_: {hit.get('explanation', 'hybrid retrieval')} (score={hit.get('final_score')})\n"
-                f"```\n{full_code.strip()}\n```\n"
+                f"{fence}\n{code_body}\n{fence}\n"
             )
             block_tokens = estimate_tokens(block)
             if primary_used + block_tokens > budgets["primary_chunks"]:
-                # If we haven't packed anything yet, trim the top chunk to fit.
+                # If we haven't packed anything yet, trim the top chunk to fit within budget.
                 if not primary_items:
-                    rem = max(60, budgets["primary_chunks"] - primary_used)
+                    rem = max(0, budgets["primary_chunks"] - primary_used)
+                    if rem <= 0:
+                        break
                     block = _trim_to_token_budget(block, rem)
                     block_tokens = estimate_tokens(block)
                 else:
@@ -293,8 +322,9 @@ class ContextCompiler:
             confidence = float(getattr(arch_report, "primary_confidence", 0.0) or 0.0)
             arch_lines.append(f"- **Detected Style**: {style_name} (confidence {confidence:.0%})")
             arch_items.append({"primary_style": style_name, "confidence": confidence})
-        except Exception:
-            arch_lines.append("- **Detected Style**: Polyglot Modular Codebase")
+        except Exception as exc:
+            logger.warning("[ContextCompiler] ArchitectureDetector failed: %s", exc)
+            arch_lines.append(f"- **Detected Style**: Polyglot Modular Codebase _(degraded: {exc})_")
 
         langs = sorted({ast.language for ast in (self.scanner.file_asts or {}).values()})
         arch_lines.append(
@@ -506,8 +536,10 @@ class ContextCompiler:
                             "cwe": vuln.cwe,
                         }
                     )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[ContextCompiler] SecurityScanner failed: %s", exc)
+            risk_lines.append(f"- **[DEGRADED]** SecurityScanner failed to complete: {exc}")
+            risk_items.append({"category": "degraded", "severity": "warning", "title": f"SecurityScanner failed: {exc}"})
 
         if not risk_items:
             risk_lines.append("- No critical SAST findings or circular dependency blockers in target scope.")
@@ -528,11 +560,12 @@ class ContextCompiler:
         test_lines = ["## Recommended Verification Tests\n"]
         test_used = estimate_tokens(test_lines[0])
         test_items: list[dict[str, Any]] = []
+        tests_degraded = False
         try:
             advisor = TestAdvisor(self.scanner)
             t_report = advisor.analyze()
             for cand in t_report.untested_candidates:
-                c_rel = cand.relative_path.replace("\\", "/")
+                c_rel = _norm_rel(cand.relative_path)
                 if c_rel in relevant_files_set or len(test_items) < 3:
                     line = (
                         f"- Add `{cand.recommended_framework}` test for `{cand.symbol_name}` "
@@ -551,10 +584,12 @@ class ContextCompiler:
                             "framework": cand.recommended_framework,
                         }
                     )
-        except Exception:
-            pass
+        except Exception as exc:
+            tests_degraded = True
+            logger.warning("[ContextCompiler] TestAdvisor failed: %s", exc)
+            test_lines.append(f"- **[DEGRADED]** TestAdvisor failed to complete: {exc}")
 
-        if not test_items:
+        if not test_items and not tests_degraded:
             test_lines.append("- Run existing unit tests covering the modified modules.")
         test_md = _trim_to_token_budget("\n".join(test_lines), budgets["tests"])
         sec_tests = CompiledSection(
@@ -569,9 +604,24 @@ class ContextCompiler:
 
         sections = [sec_arch, sec_primary, sec_deps, sec_mem, sec_risks, sec_tests]
         compiled_markdown = header_md + "\n" + "\n\n".join(s.content_markdown for s in sections)
-        # Enforce absolute hard cap <= request.token_budget
+
+        # Enforce absolute hard cap <= request.token_budget while keeping section
+        # markdown and used_tokens synchronized with compiled_markdown.
         if estimate_tokens(compiled_markdown) > request.token_budget:
-            compiled_markdown = _trim_to_token_budget(compiled_markdown, request.token_budget)
+            trim_order = ("tests", "architecture", "memories", "risks", "dependencies", "primary_chunks")
+            by_name = {s.name: s for s in sections}
+            for sname in trim_order:
+                overflow = estimate_tokens(compiled_markdown) - request.token_budget
+                if overflow <= 0:
+                    break
+                sec = by_name[sname]
+                cur_tokens = estimate_tokens(sec.content_markdown)
+                target_tokens = max(0, cur_tokens - overflow - 4)
+                sec.content_markdown = _trim_to_token_budget(sec.content_markdown, target_tokens)
+                sec.used_tokens = estimate_tokens(sec.content_markdown)
+                compiled_markdown = header_md + "\n" + "\n\n".join(s.content_markdown for s in sections)
+            if estimate_tokens(compiled_markdown) > request.token_budget:
+                compiled_markdown = _trim_to_token_budget(compiled_markdown, request.token_budget)
 
         compiled_tokens = estimate_tokens(compiled_markdown)
         tokens_saved = max(0, raw_tokens - compiled_tokens)

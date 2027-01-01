@@ -26,6 +26,7 @@ class MCPServer:
         self._tool_handlers: dict[str, ToolHandler] = {}
         self._resources: dict[str, dict[str, Any]] = {}
         self._resource_handlers: dict[str, ResourceHandler] = {}
+        self._protocol_version: str = MCP_PROTOCOL_VERSION
 
     def register_tool(
         self,
@@ -63,7 +64,13 @@ class MCPServer:
     def list_resources(self) -> list[dict[str, Any]]:
         return list(self._resources.values())
 
-    def call_tool(self, name: str, arguments: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    def call_tool(
+        self,
+        name: str,
+        arguments: Optional[dict[str, Any]] = None,
+        *,
+        include_structured: bool = True,
+    ) -> dict[str, Any]:
         if name not in self._tool_handlers:
             raise KeyError(f"Unknown MCP tool: {name}")
         result = self._tool_handlers[name](arguments or {})
@@ -73,11 +80,13 @@ class MCPServer:
         else:
             text = json.dumps(result, indent=2, ensure_ascii=False, default=str)
             structured = result
-        return {
+        payload: dict[str, Any] = {
             "content": [{"type": "text", "text": text}],
-            "structuredContent": structured,
             "isError": False,
         }
+        if include_structured:
+            payload["structuredContent"] = structured
+        return payload
 
     def read_resource(self, uri: str) -> dict[str, Any]:
         if uri not in self._resource_handlers:
@@ -112,15 +121,20 @@ class MCPServer:
         if not isinstance(msg, dict):
             return self._err(None, -32600, "Invalid Request: expected JSON object")
 
-        method = msg.get("method")
         req_id = msg.get("id")
-        raw_params = msg.get("params")
         is_notification = "id" not in msg
 
-        if not isinstance(method, str):
+        if msg.get("jsonrpc") != "2.0":
+            return self._err(req_id, -32600, "Invalid Request: 'jsonrpc' must be '2.0'")
+
+        method = msg.get("method")
+        if not isinstance(method, str) or not method:
             return self._err(req_id, -32600, "Invalid Request: missing method")
 
+        raw_params = msg.get("params")
         if raw_params is not None and not isinstance(raw_params, dict):
+            if is_notification:
+                return None
             return self._err(req_id, -32602, "Invalid params: expected JSON object")
         params: dict[str, Any] = raw_params or {}
 
@@ -128,10 +142,17 @@ class MCPServer:
             return None
 
         if method == "initialize":
+            req_ver = params.get("protocolVersion")
+            if req_ver in ("2024-11-05", "2025-06-18"):
+                self._protocol_version = req_ver
+            else:
+                self._protocol_version = MCP_PROTOCOL_VERSION
+            if is_notification:
+                return None
             return self._ok(
                 req_id,
                 {
-                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "protocolVersion": self._protocol_version,
                     "capabilities": {
                         "tools": {"listChanged": False},
                         "resources": {"subscribe": False, "listChanged": False},
@@ -141,23 +162,33 @@ class MCPServer:
             )
 
         if method == "ping":
-            return self._ok(req_id, {})
+            return None if is_notification else self._ok(req_id, {})
 
         if method == "tools/list":
-            return self._ok(req_id, {"tools": self.list_tools()})
+            return None if is_notification else self._ok(req_id, {"tools": self.list_tools()})
 
         if method == "tools/call":
+            if is_notification:
+                return None
             tool_name = params.get("name")
-            arguments = params.get("arguments") or {}
             if not isinstance(tool_name, str) or not tool_name:
                 return self._err(req_id, -32602, "Invalid params: missing tool 'name'")
+            if "arguments" not in params or params["arguments"] is None:
+                arguments: Any = {}
+            else:
+                arguments = params["arguments"]
             if not isinstance(arguments, dict):
                 return self._err(req_id, -32602, "Invalid params: 'arguments' must be an object")
+            if tool_name not in self._tool_handlers:
+                return self._err(req_id, -32602, f"Unknown MCP tool: {tool_name}")
+            include_structured = self._protocol_version >= "2025-06-18"
             try:
-                res = self.call_tool(tool_name, arguments)
+                res = self.call_tool(
+                    tool_name,
+                    arguments,
+                    include_structured=include_structured,
+                )
                 return self._ok(req_id, res)
-            except KeyError as exc:
-                return self._err(req_id, -32602, str(exc))
             except Exception as exc:
                 return self._ok(
                     req_id,
@@ -168,16 +199,23 @@ class MCPServer:
                 )
 
         if method == "resources/list":
-            return self._ok(req_id, {"resources": self.list_resources()})
+            return None if is_notification else self._ok(req_id, {"resources": self.list_resources()})
 
         if method == "resources/read":
+            if is_notification:
+                return None
             uri = params.get("uri")
             if not isinstance(uri, str) or not uri:
                 return self._err(req_id, -32602, "Invalid params: missing resource 'uri'")
+            if uri not in self._resource_handlers:
+                return self._err(
+                    req_id,
+                    -32002,
+                    f"Resource not found: {uri}",
+                    data={"uri": uri},
+                )
             try:
                 return self._ok(req_id, self.read_resource(uri))
-            except KeyError as exc:
-                return self._err(req_id, -32602, str(exc))
             except Exception as exc:
                 return self._err(req_id, -32603, f"Failed reading resource: {exc}")
 
