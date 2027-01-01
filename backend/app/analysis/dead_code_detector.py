@@ -136,7 +136,19 @@ class DeadCodeDetector:
 
     def _is_entry_point(self, rel_path: str) -> bool:
         lower = rel_path.lower().replace("\\", "/")
-        return any(term in lower for term in self.ENTRY_POINT_PATTERNS)
+        parts = lower.split("/")
+        name = parts[-1]
+        if any(p in ("test", "tests", "__tests__", "spec", "specs") for p in parts[:-1]):
+            return True
+        if name.startswith(("test_", "spec_", "conftest.")) or name.endswith(("_test.py", ".test.ts", ".test.tsx", ".test.js", ".test.jsx", ".spec.ts", ".spec.tsx", ".spec.js", ".spec.jsx")):
+            return True
+        return any(
+            term in name
+            for term in (
+                "main.", "index.", "app.", "__init__", "server.",
+                "manage.", "wsgi.", "asgi.", "setup.", "cli.",
+            )
+        ) or any(p in ("routes", "routers") for p in parts[:-1]) or name.startswith(("route.", "router.", "routes.")) or name.endswith(("_routes.py", "_router.py"))
 
     def _detect_unused_exports(
         self, all_imported_names: Set[str], route_handlers: Set[str]
@@ -264,14 +276,20 @@ class DeadCodeDetector:
             # Check if instantiated or subclassed
             is_instantiated = (
                 sym.name in instantiated_classes
-                or any(sym.name in call.callee_name for ast in self.graph_store.file_asts.values() for call in ast.calls)
+                or any(
+                    call.callee_name == sym.name or call.callee_name.endswith(f".{sym.name}")
+                    for ast in self.graph_store.file_asts.values()
+                    for call in ast.calls
+                )
             )
             is_subclassed = sym.name in subclassed_classes
 
             # Check if any methods of this class are called
             has_called_methods = False
             for s_id, s in self.graph_store.call_builder.symbols_by_id.items():
-                if s.scope == sym.name:
+                if s.file_path == sym.file_path and (
+                    s.scope == sym.name or (s.scope or "").startswith(f"{sym.name}.")
+                ):
                     in_deg = self.graph_store.call_graph.in_degree(s_id) if self.graph_store.call_graph.has_node(s_id) else 0
                     if in_deg > 0:
                         has_called_methods = True
