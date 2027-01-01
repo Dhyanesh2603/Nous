@@ -1,15 +1,18 @@
 import os
 import json
+import logging
 import urllib.request
 import urllib.error
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
-
-
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
+
 def _load_env():
-    for p in [Path("D:/Nous/.env"), Path(".env"), Path("../.env")]:
+    repo_env = Path(__file__).resolve().parents[3] / ".env"
+    for p in [repo_env, Path(".env"), Path("../.env")]:
         if p.exists():
             try:
                 for line in p.read_text(encoding="utf-8").splitlines():
@@ -19,8 +22,24 @@ def _load_env():
                         k, v = k.strip(), v.strip().strip("'").strip('"')
                         if k and k not in os.environ:
                             os.environ[k] = v
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Failed to load env file %s: %s", p, exc)
+
+
+def _format_reasoning_content(content: Optional[str], reasoning: Any) -> str:
+    """Normalize reasoning output and <think> tags (including unclosed tags)."""
+    text = content or ""
+    if reasoning and "<think>" not in text:
+        return f"> [!TIP]\n> **DeepSeek Reasoning Process:**\n> {str(reasoning).strip()}\n\n{text}"
+    if "<think>" in text and "</think>" in text:
+        parts = text.split("</think>", 1)
+        think_content = parts[0].replace("<think>", "").strip()
+        answer_content = parts[1].strip()
+        return f"> [!TIP]\n> **DeepSeek Reasoning Process:**\n> {think_content}\n\n{answer_content}"
+    if "<think>" in text:
+        return text.replace("<think>", "").strip()
+    return text
+
 
 _load_env()
 
@@ -131,6 +150,20 @@ class LLMClient:
         except Exception:
             return False
 
+    def _select_default_provider(self) -> str:
+        """Selects the best configured provider without probing Ollama if a cloud key is set."""
+        if self.nvidia_key:
+            return "nvidia"
+        if self.openai_key:
+            return "openai"
+        if self.anthropic_key:
+            return "anthropic"
+        if self.gemini_key:
+            return "gemini"
+        if self._check_ollama_available():
+            return "ollama"
+        return "offline"
+
     def generate(
         self,
         messages: List[LLMMessage],
@@ -140,8 +173,8 @@ class LLMClient:
         api_key: Optional[str] = None,
     ) -> LLMResponse:
         """Dispatches generation to requested or best-available provider."""
-        status = self.get_available_providers()
-        chosen_provider = provider or status["active_default"]
+        # Avoid blocking on Ollama HTTP probe when an explicit cloud provider is selected
+        chosen_provider = provider if provider else self._select_default_provider()
 
         try:
             if chosen_provider in ("nvidia", "deepseek") and (api_key or self.nvidia_key):
@@ -160,8 +193,12 @@ class LLMClient:
             elif chosen_provider == "ollama":
                 return self._call_ollama(messages, model or "llama3.2", temperature)
         except Exception as e:
-            # Fall back gracefully to offline generator on network/API failure
-            pass
+            logger.warning(
+                "LLM provider '%s' failed (%s: %s); falling back to offline synthesis.",
+                chosen_provider,
+                type(e).__name__,
+                e,
+            )
 
         # Fallback to deterministic offline synthesis
         return self._call_offline_fallback(messages)
@@ -181,6 +218,8 @@ class LLMClient:
         if chosen_model == "deepseek-ai/deepseek-v4-flash":
             chosen_model = "deepseek-ai/deepseek-v4-flash-0731"
 
+        is_deepseek_reasoning = "deepseek" in chosen_model.lower()
+
         # 1. Primary: Use official OpenAI client SDK with NVIDIA base URL
         try:
             from openai import OpenAI
@@ -188,26 +227,22 @@ class LLMClient:
                 base_url=self.nvidia_base_url,
                 api_key=effective_key,
             )
-            completion = client.chat.completions.create(
-                model=chosen_model,
-                messages=[{"role": m.role, "content": m.content} for m in messages],
-                temperature=temperature if temperature is not None else 1.0,
-                top_p=0.95,
-                max_tokens=16384,
-                extra_body={"chat_template_kwargs": {"thinking": True, "reasoning_effort": "high"}},
-                stream=False,
-            )
+            create_kwargs: Dict[str, Any] = {
+                "model": chosen_model,
+                "messages": [{"role": m.role, "content": m.content} for m in messages],
+                "temperature": temperature if temperature is not None else 1.0,
+                "top_p": 0.95,
+                "max_tokens": 16384,
+                "stream": False,
+            }
+            if is_deepseek_reasoning:
+                create_kwargs["extra_body"] = {
+                    "chat_template_kwargs": {"thinking": True, "reasoning_effort": "high"}
+                }
+            completion = client.chat.completions.create(**create_kwargs)
             choice = completion.choices[0]
-            content = choice.message.content or ""
             reasoning = getattr(choice.message, "reasoning", None) or getattr(choice.message, "reasoning_content", None)
-            
-            if reasoning and not ("<think>" in content):
-                content = f"> [!TIP]\n> **DeepSeek Reasoning Process:**\n> {str(reasoning).strip()}\n\n{content}"
-            elif "<think>" in content and "</think>" in content:
-                parts = content.split("</think>", 1)
-                think_content = parts[0].replace("<think>", "").strip()
-                answer_content = parts[1].strip()
-                content = f"> [!TIP]\n> **DeepSeek Reasoning Process:**\n> {think_content}\n\n{answer_content}"
+            content = _format_reasoning_content(choice.message.content, reasoning)
 
             usage_dict = {}
             if completion.usage:
@@ -224,21 +259,21 @@ class LLMClient:
                 is_fallback=False,
                 usage=usage_dict,
             )
-        except Exception:
-            # Fall back to direct HTTP request with thinking kwargs if OpenAI SDK raises
-            pass
+        except Exception as exc:
+            logger.debug("NVIDIA OpenAI SDK call failed (%s: %s); retrying via urllib.", type(exc).__name__, exc)
 
         # 2. Fallback: Direct urllib HTTP request to NVIDIA NIM
         url = f"{self.nvidia_base_url}/chat/completions"
-        payload = {
+        payload: Dict[str, Any] = {
             "model": chosen_model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "temperature": temperature if temperature is not None else 1.0,
             "top_p": 0.95,
             "max_tokens": 16384,
-            "chat_template_kwargs": {"thinking": True, "reasoning_effort": "high"},
             "stream": False,
         }
+        if is_deepseek_reasoning:
+            payload["chat_template_kwargs"] = {"thinking": True, "reasoning_effort": "high"}
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
             url,
@@ -255,20 +290,10 @@ class LLMClient:
             if not choices:
                 raise ValueError("No completion choices returned by NVIDIA API")
             msg = choices[0].get("message", {})
-            content = msg.get("content", "")
             reasoning = msg.get("reasoning") or msg.get("reasoning_content")
+            content = _format_reasoning_content(msg.get("content") or "", reasoning)
 
-            if reasoning and not ("<think>" in content):
-                content = f"> [!TIP]\n> **DeepSeek Reasoning Process:**\n> {str(reasoning).strip()}\n\n{content}"
-            elif "<think>" in content and "</think>" in content:
-                parts = content.split("</think>", 1)
-                think_content = parts[0].replace("<think>", "").strip()
-                answer_content = parts[1].strip()
-                content = f"> [!TIP]\n> **DeepSeek Reasoning Process:**\n> {think_content}\n\n{answer_content}"
-            elif "<think>" in content:
-                content = content.replace("<think>", "").strip()
-
-            usage = res_json.get("usage", {})
+            usage = res_json.get("usage") or {}
             return LLMResponse(
                 content=content,
                 provider="nvidia",
@@ -277,7 +302,16 @@ class LLMClient:
                 usage=usage,
             )
 
-    def _call_openai(self, messages: List[LLMMessage], model: str, temperature: float, api_key: Optional[str] = None) -> LLMResponse:
+    def _call_openai(
+        self,
+        messages: List[LLMMessage],
+        model: str,
+        temperature: float,
+        api_key: Optional[str] = None,
+    ) -> LLMResponse:
+        effective_key = (api_key or self.openai_key).strip()
+        if not effective_key:
+            raise ValueError("OpenAI API key not provided")
         url = "https://api.openai.com/v1/chat/completions"
         payload = {
             "model": model,
@@ -290,17 +324,26 @@ class LLMClient:
             data=data,
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.openai_key}",
+                "Authorization": f"Bearer {effective_key}",
                 "User-Agent": "Nous/1.0",
             },
         )
         with urllib.request.urlopen(req, timeout=30.0) as resp:
             res_json = json.loads(resp.read().decode("utf-8"))
-            content = res_json["choices"][0]["message"]["content"]
-            usage = res_json.get("usage", {})
+            content = res_json["choices"][0]["message"]["content"] or ""
+            usage = res_json.get("usage") or {}
             return LLMResponse(content=content, provider="openai", model=model, is_fallback=False, usage=usage)
 
-    def _call_anthropic(self, messages: List[LLMMessage], model: str, temperature: float) -> LLMResponse:
+    def _call_anthropic(
+        self,
+        messages: List[LLMMessage],
+        model: str,
+        temperature: float,
+        api_key: Optional[str] = None,
+    ) -> LLMResponse:
+        effective_key = (api_key or self.anthropic_key).strip()
+        if not effective_key:
+            raise ValueError("Anthropic API key not provided")
         url = "https://api.anthropic.com/v1/messages"
         system_msg = "\n".join([m.content for m in messages if m.role == "system"])
         user_msgs = [{"role": m.role, "content": m.content} for m in messages if m.role != "system"]
@@ -320,7 +363,7 @@ class LLMClient:
             data=data,
             headers={
                 "Content-Type": "application/json",
-                "x-api-key": self.anthropic_key,
+                "x-api-key": effective_key,
                 "anthropic-version": "2023-06-01",
                 "User-Agent": "Nous/1.0",
             },
@@ -330,9 +373,18 @@ class LLMClient:
             content = "".join([b.get("text", "") for b in res_json.get("content", [])])
             return LLMResponse(content=content, provider="anthropic", model=model, is_fallback=False)
 
-    def _call_gemini(self, messages: List[LLMMessage], model: str, temperature: float) -> LLMResponse:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={self.gemini_key}"
-        
+    def _call_gemini(
+        self,
+        messages: List[LLMMessage],
+        model: str,
+        temperature: float,
+        api_key: Optional[str] = None,
+    ) -> LLMResponse:
+        effective_key = (api_key or self.gemini_key).strip()
+        if not effective_key:
+            raise ValueError("Gemini API key not provided")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
         contents = []
         for m in messages:
             role = "user" if m.role in ("user", "system") else "model"
@@ -346,7 +398,11 @@ class LLMClient:
         req = urllib.request.Request(
             url,
             data=data,
-            headers={"Content-Type": "application/json", "User-Agent": "Nous/1.0"},
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": effective_key,
+                "User-Agent": "Nous/1.0",
+            },
         )
         with urllib.request.urlopen(req, timeout=30.0) as resp:
             res_json = json.loads(resp.read().decode("utf-8"))
@@ -381,12 +437,6 @@ class LLMClient:
         Synthesizes a structured, deterministic architectural breakdown
         directly from the grounded context in the prompt.
         """
-        user_prompt = ""
-        for m in reversed(messages):
-            if m.role == "user":
-                user_prompt = m.content
-                break
-
         # Fallback response explaining that deterministic AST graph analysis was used
         content = (
             "### Architectural Analysis (Deterministic AST Graph Engine)\n\n"
@@ -395,6 +445,6 @@ class LLMClient:
             "- Analyzed matching symbols across controllers, services, and persistence layers.\n"
             "- Extracted cross-module caller/callee bindings.\n\n"
             "> [!NOTE]\n"
-            "> To enable natural language AI synthesis with reasoning, configure `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or connect a local Ollama instance."
+            "> To enable natural language AI synthesis with reasoning, configure `NVIDIA_API_KEY` (or `DEEPSEEK_API_KEY`), `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or connect a local Ollama instance."
         )
         return LLMResponse(content=content, provider="offline", model="deterministic-ast-engine", is_fallback=True)
