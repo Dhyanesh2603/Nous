@@ -65,17 +65,82 @@ import { AnalystsHubModal } from './components/analysts/AnalystsHubModal';
 import { MCPConnectModal } from './components/mcp/MCPConnectModal';
 import './App.css';
 
+const WORKSPACE_ORDER: WorkspaceId[] = ['pulse', 'graph', 'context', 'memory', 'analysts', 'agents', 'tools'];
+const VIEW_MODES: ViewMode[] = ['file', 'module', 'symbol', 'combined', 'frontend', 'backend'];
+
+function readNavHash(): { workspace: WorkspaceId; mode?: ViewMode } | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.hash.replace(/^#\/?/, '').trim();
+  if (!raw) return null;
+  const [wsPart, queryPart] = raw.split('?', 2);
+  if (!WORKSPACE_ORDER.includes(wsPart as WorkspaceId)) return null;
+  let mode: ViewMode | undefined;
+  if (queryPart) {
+    const params = new URLSearchParams(queryPart);
+    const m = params.get('mode') as ViewMode | null;
+    if (m && VIEW_MODES.includes(m)) mode = m;
+  }
+  return { workspace: wsPart as WorkspaceId, mode };
+}
+
+function writeNavHash(workspace: WorkspaceId, mode: ViewMode): void {
+  if (typeof window === 'undefined') return;
+  const next = workspace === 'graph' ? `#/graph?mode=${encodeURIComponent(mode)}` : `#/${workspace}`;
+  if (window.location.hash !== next) {
+    window.history.replaceState(null, '', next);
+  }
+}
+
 export function App() {
+  const initialHash = useRef(readNavHash());
   const { theme, toggleTheme } = useTheme();
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('pulse');
+  const [activeWorkspace, setActiveWorkspaceState] = useState<WorkspaceId>(initialHash.current?.workspace ?? 'pulse');
+  const [workspaceHistory, setWorkspaceHistory] = useState<WorkspaceId[]>([]);
   const [isWatching, setIsWatching] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>('file');
+  const [watchToast, setWatchToast] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>(initialHash.current?.mode ?? 'file');
   const [layoutDirection, setLayoutDirection] = useState<'TB' | 'LR'>('TB');
   const [graphData, setGraphData] = useState<GraphStructureResponse | null>(null);
   const [selectedNode, setSelectedNode] = useState<GraphNodeData | null>(null);
   const [samples, setSamples] = useState<SampleItem[]>([]);
   const [ingestModalTab, setIngestModalTab] = useState<'local' | 'git' | 'upload'>('local');
   const [hasEnteredProject, setHasEnteredProject] = useState(false);
+  const pendingFocusRef = useRef<{ nodeId?: string; filePath?: string; relativePath?: string } | null>(null);
+
+  const navigateWorkspace = useCallback((next: WorkspaceId) => {
+    setActiveWorkspaceState((prev) => {
+      if (prev === next) return prev;
+      setWorkspaceHistory((hist) => [...hist.slice(-19), prev]);
+      return next;
+    });
+  }, []);
+
+  const handleGoBack = useCallback(() => {
+    setWorkspaceHistory((hist) => {
+      if (hist.length === 0) return hist;
+      const target = hist[hist.length - 1];
+      setActiveWorkspaceState(target);
+      return hist.slice(0, -1);
+    });
+  }, []);
+
+  const setActiveWorkspace = navigateWorkspace;
+
+  useEffect(() => {
+    if (!hasEnteredProject) return;
+    writeNavHash(activeWorkspace, viewMode);
+  }, [hasEnteredProject, activeWorkspace, viewMode]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = readNavHash();
+      if (!parsed) return;
+      setActiveWorkspaceState(parsed.workspace);
+      if (parsed.mode) setViewMode(parsed.mode);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   
   // Modals & Drawers
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -149,12 +214,30 @@ export function App() {
       if (prevRepoPathRef.current && prevRepoPathRef.current !== nextRepoPath) {
         setSelectedNode(null);
         setBlastRadiusData(null);
+        setWorkspaceHistory([]);
       }
       prevRepoPathRef.current = nextRepoPath;
       setStatus(statusRes);
       if (statusRes && statusRes.is_loaded && nextRepoPath && statusRes.files_count > 0) {
+        if (initialHash.current) {
+          setHasEnteredProject(true);
+        }
         const data = await fetchGraphStructure(mode);
         setGraphData(data);
+        const pending = pendingFocusRef.current;
+        if (pending && data?.nodes) {
+          const normRel = pending.relativePath?.replace(/\\/g, '/');
+          const match = data.nodes.find(
+            (n) =>
+              (pending.nodeId && n.id === pending.nodeId) ||
+              (pending.filePath && (n.id === pending.filePath || n.data.filePath === pending.filePath)) ||
+              (normRel && (n.data.relativePath?.replace(/\\/g, '/') === normRel || n.data.filePath?.replace(/\\/g, '/').endsWith(`/${normRel}`)))
+          );
+          if (match) {
+            setSelectedNode(match.data);
+            pendingFocusRef.current = null;
+          }
+        }
       } else {
         setGraphData(null);
         setSelectedNode(null);
@@ -180,6 +263,13 @@ export function App() {
       .catch((err) => console.error('Failed to load sample repos:', err));
   }, []);
 
+  // Auto-dismiss watch error toast
+  useEffect(() => {
+    if (!watchToast) return;
+    const t = window.setTimeout(() => setWatchToast(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [watchToast]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -193,6 +283,19 @@ export function App() {
         if (!hasEnteredProject || hasOpenNativeDialog) return;
         e.preventDefault();
         setIsArchitectAIOpen((prev) => !prev);
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && hasEnteredProject && !hasOpenNativeDialog) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          handleGoBack();
+          return;
+        }
+        const digit = Number(e.key);
+        if (digit >= 1 && digit <= WORKSPACE_ORDER.length) {
+          e.preventDefault();
+          navigateWorkspace(WORKSPACE_ORDER[digit - 1]);
+          return;
+        }
       }
       if (e.key === 'Escape') {
         setIsSearchOpen(false);
@@ -235,7 +338,7 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [hasEnteredProject]);
+  }, [hasEnteredProject, handleGoBack, navigateWorkspace]);
 
   const handleViewModeChange = (mode: ViewMode) => {
     setViewMode(mode);
@@ -257,29 +360,45 @@ export function App() {
   };
 
   const handleSelectSearchResult = (result: SearchResultItem) => {
+    const normRel = result.relative_path?.replace(/\\/g, '/').replace(/^\.\//, '');
     const node = graphData?.nodes.find(
       (n) =>
         n.id === result.node_id ||
         n.id === result.file_path ||
         n.data.filePath === result.file_path ||
-        (result.relative_path && n.data.relativePath === result.relative_path)
+        (normRel && (n.data.relativePath?.replace(/\\/g, '/') === normRel || n.data.filePath?.replace(/\\/g, '/').endsWith(`/${normRel}`)))
     );
     if (node) {
       setSelectedNode(node.data);
-      setActiveWorkspace('graph');
+    } else {
+      pendingFocusRef.current = {
+        nodeId: result.node_id,
+        filePath: result.file_path,
+        relativePath: normRel,
+      };
+      if (viewMode !== 'file') {
+        setViewMode('file');
+      }
     }
+    setActiveWorkspace('graph');
   };
 
   const handleFocusFileInGraph = (relativePath: string) => {
-    const norm = relativePath.replace(/\\/g, '/');
+    const norm = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
     const node = graphData?.nodes.find(
       (n) =>
         n.data.relativePath?.replace(/\\/g, '/') === norm ||
-        n.data.filePath?.replace(/\\/g, '/').endsWith(norm) ||
+        n.data.filePath?.replace(/\\/g, '/') === norm ||
+        n.data.filePath?.replace(/\\/g, '/').endsWith(`/${norm}`) ||
         n.id === relativePath
     );
     if (node) {
       setSelectedNode(node.data);
+    } else {
+      pendingFocusRef.current = { relativePath: norm };
+      if (viewMode !== 'file') {
+        setViewMode('file');
+      }
     }
     setActiveWorkspace('graph');
   };
@@ -288,8 +407,10 @@ export function App() {
     try {
       const res = await toggleWatchMode();
       setIsWatching(res.is_watching);
-    } catch {
-      // ignore watch toggle errors
+      setWatchToast(null);
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail || 'Unable to toggle watch mode for this session.';
+      setWatchToast(String(detail));
     }
   };
 
@@ -466,11 +587,34 @@ export function App() {
       }}
       onOpenExport={() => setIsExportOpen(true)}
       onOpenArchitectAI={() => handleOpenArchitectAI()}
+      canGoBack={workspaceHistory.length > 0}
+      onGoBack={handleGoBack}
       isWatching={isWatching}
       onToggleWatch={handleToggleWatch}
       theme={theme}
       onToggleTheme={toggleTheme}
     >
+      {watchToast && (
+        <div
+          role="alert"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--status-warn)',
+            color: 'var(--text-primary)',
+          }}
+          className="fixed top-16 right-4 z-50 px-3.5 py-2 rounded-lg border text-xs font-mono shadow-lg flex items-center gap-3"
+        >
+          <span>{watchToast}</span>
+          <button
+            type="button"
+            onClick={() => setWatchToast(null)}
+            style={{ color: 'var(--text-muted)' }}
+            className="hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Main Workspace Canvas */}
       <div className="flex-1 min-h-0 relative flex overflow-hidden">
         {isLoading && !graphData && !status ? (
