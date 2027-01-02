@@ -19,7 +19,7 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
 }) => {
   const { fitView, zoomTo, getNodes, setCenter } = useReactFlow();
   const { zoom } = useViewport();
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [activeSector, setActiveSector] = useState<'all' | 'top' | 'mid' | 'bot'>('all');
 
   const jumpToSector = (sector: 'top' | 'mid' | 'bot' | 'all') => {
@@ -76,7 +76,7 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
           borderColor: 'var(--border-default)',
           color: 'var(--text-primary)',
         }}
-        className="border rounded-xl overflow-hidden flex flex-col w-64 transition-all duration-200"
+        className={'flex max-w-[calc(100vw-4.5rem)] flex-col overflow-hidden rounded-lg border ' + (isExpanded ? 'w-56' : 'w-44')}
       >
         {/* Radar Header */}
         <div
@@ -88,7 +88,7 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
         >
           <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--accent-primary)' }}>
             <Scan className="w-3.5 h-3.5" />
-            <span className="text-[11px] tracking-wide">Viewport Radar</span>
+            <span className="text-[11px] tracking-wide">Minimap</span>
           </div>
 
           <div className="flex items-center gap-1">
@@ -107,7 +107,8 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
               onClick={() => setIsExpanded(!isExpanded)}
               style={{ color: 'var(--text-secondary)' }}
               className="p-1 rounded hover:text-[var(--text-primary)] transition cursor-pointer"
-              title={isExpanded ? 'Collapse Minimap' : 'Expand Minimap'}
+              aria-expanded={isExpanded}
+              aria-label={isExpanded ? 'Collapse minimap' : 'Expand minimap'}
             >
               {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
             </button>
@@ -153,9 +154,9 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
             >
               <MiniMap
                 nodeColor={(node) => {
-                  if (node.type === 'moduleNode') return '#3b82f6';
-                  if (node.type === 'symbolNode') return '#22c55e';
-                  return '#71717a';
+                  if (node.type === 'moduleNode') return '#2563eb';
+                  if (node.type === 'symbolNode') return '#059669';
+                  return '#64748b';
                 }}
                 nodeStrokeColor="var(--border-default)"
                 nodeStrokeWidth={1}
@@ -189,7 +190,7 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
             >
               <button
                 type="button"
-                onClick={() => zoomTo(zoom - 0.2, { duration: 200 })}
+                onClick={() => zoomTo(Math.max(0.002, zoom / 1.35), { duration: 200 })}
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
@@ -203,18 +204,18 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
 
               <input
                 type="range"
-                min="0.2"
+                min="0.002"
                 max="2.0"
-                step="0.05"
-                value={Math.min(2.0, Math.max(0.2, zoom))}
+                step="any"
+                value={Math.min(2.0, Math.max(0.002, zoom))}
                 onChange={handleZoomSlider}
-                className="flex-1 h-1 rounded-lg cursor-pointer"
+                className="h-1 min-w-0 flex-1 cursor-pointer rounded-lg"
                 title="Slide to Zoom Lens"
               />
 
               <button
                 type="button"
-                onClick={() => zoomTo(zoom + 0.2, { duration: 200 })}
+                onClick={() => zoomTo(zoom * 1.35, { duration: 200 })}
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
@@ -235,7 +236,7 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
                   color: 'var(--text-secondary)',
                 }}
                 className="p-1 rounded border hover:text-[var(--accent-primary)] transition cursor-pointer"
-                title="Recenter & Fit All"
+                aria-label="Fit all nodes"
               >
                 <Compass className="w-3.5 h-3.5" />
               </button>
