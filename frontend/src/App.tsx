@@ -137,6 +137,7 @@ export function App() {
 
   const [blastRadiusData, setBlastRadiusData] = useState<BlastRadiusResponse | null>(null);
   const [status, setStatus] = useState<any>(null);
+  const [ingestRevision, setIngestRevision] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const prevRepoPathRef = useRef<string | undefined>(undefined);
 
@@ -171,7 +172,7 @@ export function App() {
   // Load graph when view mode changes (and on initial mount)
   useEffect(() => {
     loadGraph(viewMode);
-  }, [loadGraph, viewMode]);
+  }, [loadGraph, viewMode, ingestRevision]);
 
   // Initial samples load (once on mount)
   useEffect(() => {
@@ -432,21 +433,33 @@ export function App() {
     setIsSequenceOpen(true);
   };
 
+  const refreshAfterIngest = () => {
+    setStatus(null);
+    setGraphData(null);
+    setSelectedNode(null);
+    setBlastRadiusData(null);
+    setIsLoading(true);
+    setViewMode('file');
+    setIngestRevision((revision) => revision + 1);
+  };
+
+  const enterAfterIngest = () => {
+    setHasEnteredProject(true);
+    setActiveWorkspace('pulse');
+    refreshAfterIngest();
+  };
+
   // 1. Initial Opening View: Ingestion Gateway (User selects Git, Local, or Upload mode first)
   if (!hasEnteredProject) {
     return (
       <LandingIngestPortal
-        onIngestSuccess={() => {
-          setHasEnteredProject(true);
-          setActiveWorkspace('pulse');
-          loadGraph(viewMode);
-        }}
+        onIngestSuccess={enterAfterIngest}
         samples={samples}
         currentLoadedPath={status?.is_loaded ? status?.current_repo_path : null}
         onResumeSession={() => {
           setHasEnteredProject(true);
           setActiveWorkspace('pulse');
-          loadGraph(viewMode);
+          if (!graphData && !isLoading) void loadGraph(viewMode);
         }}
         theme={theme}
         onToggleTheme={toggleTheme}
@@ -481,11 +494,7 @@ export function App() {
           </div>
         ) : !status?.is_loaded || !status?.current_repo_path ? (
           <LandingIngestPortal
-            onIngestSuccess={() => {
-              setHasEnteredProject(true);
-              setActiveWorkspace('pulse');
-              loadGraph(viewMode);
-            }}
+            onIngestSuccess={enterAfterIngest}
             samples={samples}
             currentLoadedPath={null}
             theme={theme}
@@ -917,9 +926,7 @@ export function App() {
         <IngestModal
           isOpen={isIngestModalOpen}
           onClose={() => setIsIngestModalOpen(false)}
-          onSuccess={() => {
-            loadGraph(viewMode);
-          }}
+          onSuccess={refreshAfterIngest}
           samples={samples}
           initialTab={ingestModalTab}
           currentRepoPath={status?.current_repo_path}
