@@ -153,9 +153,9 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
             >
               <MiniMap
                 nodeColor={(node) => {
-                  if (node.type === 'moduleNode') return '#2563eb';
-                  if (node.type === 'symbolNode') return '#059669';
-                  return '#64748b';
+                  if (node.type === 'moduleNode') return '#3b82f6';
+                  if (node.type === 'symbolNode') return '#22c55e';
+                  return '#71717a';
                 }}
                 nodeStrokeColor="var(--border-default)"
                 nodeStrokeWidth={1}

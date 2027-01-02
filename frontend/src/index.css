@@ -1,9 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 /* ==========================================================================
-   Nous — High-Contrast Midnight Blue & Pure White Design System
-   Dark Theme (Primary / Default) + Crisp Blue-White Light Theme (Secondary)
+   Nous — Crisp Ink & Clean Blue (Linear / Vercel / GitHub style)
+   Neutral Zinc Charcoal Dark (Primary) + Crisp White Light (Secondary)
+   Zero neon · Zero gradients · One restrained blue accent
    ========================================================================== */
 
 :root,
@@ -11,101 +12,99 @@
   color-scheme: dark;
   accent-color: #3b82f6;
 
-  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Crisp obsidian-black to midnight-slate surface hierarchy */
-  --bg-canvas:        #05070e;
-  --bg-shell:         #080c16;
-  --bg-surface:       #0e1424;
-  --bg-surface-hover: #151e34;
-  --bg-inset:         #070b14;
-  --bg-dock:          rgba(10, 15, 28, 0.92);
+  /* True neutral zinc-charcoal surfaces */
+  --bg-canvas:        #09090b;
+  --bg-shell:         #09090b;
+  --bg-surface:       #111113;
+  --bg-surface-hover: #18181b;
+  --bg-inset:         #0c0c0e;
+  --bg-dock:          #111113;
 
-  /* Crisp neutral-white hairlines + vivid cobalt focus border */
-  --border-subtle:    rgba(226, 232, 240, 0.10);
-  --border-default:   rgba(226, 232, 240, 0.19);
-  --border-strong:    #60a5fa;
+  /* Crisp 1px zinc hairlines */
+  --border-subtle:    #1f1f23;
+  --border-default:   #27272a;
+  --border-strong:    #3f3f46;
 
-  /* Pure crisp white + clean neutral cool-white typography (no blue-tinted wash) */
-  --text-primary:     #ffffff;
-  --text-secondary:   #cbd5e1;
-  --text-muted:       #8896ab;
-  --text-inverse:     #ffffff;
+  /* Crisp off-white + neutral zinc text (WCAG AA >= 4.5:1) */
+  --text-primary:     #fafafa;
+  --text-secondary:   #a1a1aa;
+  --text-muted:       #82828c;
+  --text-inverse:     #09090b;
 
-  /* Vivid Electric Sapphire Blue reserved strictly for focus, active states & CTAs */
-  --accent-primary:       #60a5fa;
-  --accent-primary-hover: #93c5fd;
-  --accent-primary-soft:  rgba(59, 130, 246, 0.16);
+  /* One restrained clean blue accent */
+  --accent-primary:       #3b82f6;
+  --accent-primary-hover: #60a5fa;
+  --accent-primary-soft:  rgba(59, 130, 246, 0.12);
   --cta-bg:               #2563eb;
   --cta-text:             #ffffff;
-  --accent-live:          #34d399;
-  --accent-live-soft:     rgba(52, 211, 153, 0.15);
 
-  /* Crisp Semantic Status */
-  --status-pass:      #4ade80;
-  --status-pass-bg:   rgba(34, 197, 94, 0.15);
-  --status-warn:      #fbbf24;
-  --status-warn-bg:   rgba(245, 158, 11, 0.16);
-  --status-block:     #fb7185;
-  --status-block-bg:  rgba(244, 63, 94, 0.18);
-  --status-info:      #93c5fd;
-  --status-info-bg:   rgba(59, 130, 246, 0.16);
+  /* Clean semantic status */
+  --accent-live:          #22c55e;
+  --accent-live-soft:     rgba(34, 197, 94, 0.12);
+  --status-pass:          #22c55e;
+  --status-pass-bg:       rgba(34, 197, 94, 0.12);
+  --status-warn:          #eab308;
+  --status-warn-bg:       rgba(234, 179, 8, 0.12);
+  --status-block:         #ef4444;
+  --status-block-bg:      rgba(239, 68, 68, 0.12);
+  --status-info:          #3b82f6;
+  --status-info-bg:       rgba(59, 130, 246, 0.12);
 
-  --dot-grid-color:   rgba(226, 232, 240, 0.08);
-  --horizon-glow:     rgba(37, 99, 235, 0.11);
-  --scrollbar-thumb:  #29354d;
-  --scrollbar-track:  #070b14;
-  --backdrop-color:   rgba(3, 5, 11, 0.80);
+  --dot-grid-color:   rgba(255, 255, 255, 0.06);
+  --scrollbar-thumb:  #27272a;
+  --scrollbar-track:  #09090b;
+  --backdrop-color:   rgba(0, 0, 0, 0.72);
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  accent-color: #1d4ed8;
+  accent-color: #2563eb;
 
-  /* Crisp white & royal-blue light surfaces */
-  --bg-canvas:        #f1f5fb;
-  --bg-shell:         #e6eef9;
+  /* Crisp white & zinc-50 light surfaces */
+  --bg-canvas:        #ffffff;
+  --bg-shell:         #fafafa;
   --bg-surface:       #ffffff;
-  --bg-surface-hover: #edf4ff;
-  --bg-inset:         #f4f8fe;
-  --bg-dock:          rgba(255, 255, 255, 0.94);
+  --bg-surface-hover: #f4f4f5;
+  --bg-inset:         #f4f4f5;
+  --bg-dock:          #ffffff;
 
-  /* High-contrast cobalt-slate borders */
-  --border-subtle:    #c7d9f2;
-  --border-default:   #9dbce8;
-  --border-strong:    #1d4ed8;
+  /* Crisp zinc hairlines */
+  --border-subtle:    #e4e4e7;
+  --border-default:   #d4d4d8;
+  --border-strong:    #a1a1aa;
 
-  /* High-contrast navy-ink text */
-  --text-primary:     #051129;
-  --text-secondary:   #1e3a5f;
-  --text-muted:       #3b5984;
+  /* Deep zinc ink (never pure #000 on #fff) */
+  --text-primary:     #09090b;
+  --text-secondary:   #52525b;
+  --text-muted:       #71717a;
   --text-inverse:     #ffffff;
 
-  /* Royal Blue + Emerald Live */
-  --accent-primary:       #1d4ed8;
-  --accent-primary-hover: #1e40af;
-  --accent-primary-soft:  rgba(29, 78, 216, 0.12);
-  --cta-bg:               #1d4ed8;
+  /* Clean blue accent */
+  --accent-primary:       #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-primary-soft:  rgba(37, 99, 235, 0.09);
+  --cta-bg:               #2563eb;
   --cta-text:             #ffffff;
-  --accent-live:          #047857;
-  --accent-live-soft:     rgba(4, 120, 87, 0.12);
 
-  /* Semantic Status */
-  --status-pass:      #047857;
-  --status-pass-bg:   rgba(4, 120, 87, 0.12);
-  --status-warn:      #b45309;
-  --status-warn-bg:   rgba(180, 83, 9, 0.12);
-  --status-block:     #be123c;
-  --status-block-bg:  rgba(190, 18, 60, 0.12);
-  --status-info:      #1d4ed8;
-  --status-info-bg:   rgba(29, 78, 216, 0.12);
+  /* Clean semantic status */
+  --accent-live:          #16a34a;
+  --accent-live-soft:     rgba(22, 163, 74, 0.10);
+  --status-pass:          #16a34a;
+  --status-pass-bg:       rgba(22, 163, 74, 0.10);
+  --status-warn:          #ca8a04;
+  --status-warn-bg:       rgba(202, 138, 4, 0.10);
+  --status-block:         #dc2626;
+  --status-block-bg:      rgba(220, 38, 38, 0.10);
+  --status-info:          #2563eb;
+  --status-info-bg:       rgba(37, 99, 235, 0.10);
 
-  --dot-grid-color:   rgba(29, 78, 216, 0.10);
-  --horizon-glow:     rgba(37, 99, 235, 0.08);
-  --scrollbar-thumb:  #93b4e4;
-  --scrollbar-track:  #e6eef9;
-  --backdrop-color:   rgba(5, 17, 41, 0.45);
+  --dot-grid-color:   rgba(9, 9, 11, 0.07);
+  --scrollbar-thumb:  #d4d4d8;
+  --scrollbar-track:  #fafafa;
+  --backdrop-color:   rgba(9, 9, 11, 0.40);
 }
 
 ::selection {
@@ -127,7 +126,7 @@ body {
 
 #root {
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   background-color: var(--bg-canvas);
@@ -141,20 +140,27 @@ kbd,
   font-family: var(--font-mono);
 }
 
-/* Clean flat architectural canvas (zero gradients) */
 .nous-dot-grid {
   background-color: var(--bg-canvas);
 }
 
-/* Native accessible modal dialog styling */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
 dialog.nous-modal {
   padding: 0;
   border: 1px solid var(--border-default);
-  border-radius: 0.75rem;
+  border-radius: 0.625rem;
   background: var(--bg-surface);
   color: var(--text-primary);
   max-width: min(92vw, 72rem);
-  max-height: 90vh;
+  max-height: 90dvh;
   margin: auto;
   overflow: visible;
 }
@@ -170,25 +176,23 @@ dialog.nous-modal:modal {
 
 dialog.nous-modal::backdrop {
   background: var(--backdrop-color);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(4px);
   overscroll-behavior: contain;
 }
 
-/* Custom handle dots on React Flow nodes */
 .handle-dot {
-  width: 8px !important;
-  height: 8px !important;
+  width: 7px !important;
+  height: 7px !important;
   background-color: var(--accent-primary) !important;
   border: 2px solid var(--bg-canvas) !important;
   border-radius: 50% !important;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .handle-dot:hover {
-  transform: scale(1.35);
+  transform: scale(1.3);
 }
 
-/* Theme-aware React Flow controls */
 .nous-rf-controls {
   background-color: var(--bg-surface) !important;
   border: 1px solid var(--border-default) !important;
@@ -208,15 +212,14 @@ dialog.nous-modal::backdrop {
   background-color: var(--bg-surface-hover) !important;
 }
 
-/* Accessible scrollbar styling */
 * {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   scrollbar-width: thin;
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -226,4 +229,24 @@ dialog.nous-modal::backdrop {
 ::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
   border-radius: 4px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
