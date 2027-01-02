@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ReactFlow,
   Background,
   Controls,
   BackgroundVariant,
   useNodesState,
+  useNodesInitialized,
+  useReactFlow,
+  useStore,
   useEdgesState,
   Position,
   ConnectionLineType,
@@ -25,6 +28,7 @@ interface ArchitectureCanvasProps {
   onSelectNode: (nodeData: GraphNodeData) => void;
   layoutDirection?: 'TB' | 'LR';
   isBlastRadiusActive?: boolean;
+  focusNodeId?: string;
 }
 
 const getLayoutedElements = (
@@ -36,24 +40,20 @@ const getLayoutedElements = (
   dagreGraph.setDefaultEdgeLabel(() => ({}));
 
   const isHorizontal = direction === 'LR';
+  const moduleOverview = nodes.every((node) => node.type === 'moduleNode');
   dagreGraph.setGraph({
     rankdir: direction,
-    ranksep: isHorizontal ? 100 : 80,
-    nodesep: isHorizontal ? 50 : 60,
+    ranksep: moduleOverview ? 42 : isHorizontal ? 100 : 80,
+    nodesep: moduleOverview ? 28 : isHorizontal ? 50 : 60,
   });
 
-  nodes.forEach((node) => {
-    let width = 260;
-    let height = 140;
-    if (node.type === 'moduleNode') {
-      width = 280;
-      height = 170;
-    } else if (node.type === 'symbolNode') {
-      width = 240;
-      height = 120;
-    }
-    dagreGraph.setNode(node.id, { width, height });
-  });
+  const dimensions = (node: Node) => {
+    if (node.type === 'moduleNode') return { width: 240, height: 64 };
+    if (node.type === 'symbolNode') return { width: 240, height: 120 };
+    return { width: 260, height: 140 };
+  };
+
+  nodes.forEach((node) => dagreGraph.setNode(node.id, dimensions(node)));
 
   edges.forEach((edge) => {
     dagreGraph.setEdge(edge.source, edge.target);
@@ -63,15 +63,7 @@ const getLayoutedElements = (
 
   const layoutedNodes = nodes.map((node) => {
     const nodeWithPosition = dagreGraph.node(node.id);
-    let width = 260;
-    let height = 140;
-    if (node.type === 'moduleNode') {
-      width = 280;
-      height = 170;
-    } else if (node.type === 'symbolNode') {
-      width = 240;
-      height = 120;
-    }
+    const { width, height } = dimensions(node);
 
     return {
       ...node,
@@ -87,13 +79,47 @@ const getLayoutedElements = (
   return { nodes: layoutedNodes, edges };
 };
 
+function GraphViewport({
+  graphNodes, direction, focusId,
+}: { graphNodes: GraphNode[]; direction: 'TB' | 'LR'; focusId?: string }) {
+  const { fitView, getNode } = useReactFlow();
+  const ready = useNodesInitialized();
+  const width = useStore((store) => store.width);
+  const height = useStore((store) => store.height);
+  const previous = useRef<{ graphNodes: GraphNode[]; direction: 'TB' | 'LR'; width: number; height: number; focusId?: string }>(null);
+
+  useEffect(() => {
+    if (!ready || !width || !height) return;
+    const before = previous.current;
+    const layoutChanged = !before || before.graphNodes !== graphNodes || before.direction !== direction ||
+      before.width !== width || before.height !== height;
+    const focusChanged = focusId !== before?.focusId;
+    if (!layoutChanged && !focusChanged) return;
+
+    const frame = requestAnimationFrame(() => {
+      previous.current = { graphNodes, direction, width, height, focusId };
+      if (focusId && getNode(focusId)) {
+        void fitView({ nodes: [{ id: focusId }], padding: 0.22, maxZoom: 1 });
+      } else if (layoutChanged) {
+        void fitView({ padding: 0.14, maxZoom: 1 });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [graphNodes, direction, focusId, ready, width, height, fitView, getNode]);
+
+  return null;
+}
+
 export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
   nodes: initialNodes,
   edges: initialEdges,
   onSelectNode,
   layoutDirection = 'TB',
   isBlastRadiusActive = false,
+  focusNodeId,
 }) => {
+  const canvas = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
@@ -102,6 +128,7 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
     const formattedNodes: Node[] = initialNodes.map((n) => ({
       id: n.id,
       type: n.type,
+      ariaLabel: n.data.name || n.data.label,
       data: n.data as unknown as Record<string, unknown>,
       position: n.position || { x: 0, y: 0 },
     }));
@@ -139,8 +166,9 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
 
   return (
     <div
+      ref={canvas}
       style={{ backgroundColor: 'var(--bg-canvas)' }}
-      className="w-full h-full relative"
+      className={'w-full h-full relative' + (compact ? ' nous-graph-overview' : '')}
     >
       <ReactFlow
         nodes={nodes}
@@ -151,9 +179,11 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         connectionLineType={ConnectionLineType.SmoothStep}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
-        minZoom={0.15}
+        onMove={(_, { zoom }) => {
+          canvas.current?.style.setProperty('--nous-graph-zoom', String(zoom));
+          setCompact(zoom < 0.55);
+        }}
+        minZoom={0.002}
         maxZoom={2.5}
         proOptions={{ hideAttribution: true }}
       >
@@ -163,7 +193,8 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
           size={1}
           color="var(--dot-grid-color)"
         />
-        <Controls className="nous-rf-controls" />
+        <GraphViewport graphNodes={initialNodes} direction={layoutDirection} focusId={focusNodeId} />
+        <Controls className="nous-rf-controls" fitViewOptions={{ padding: 0.14 }} />
         <MinimapRadarControl layoutDirection={layoutDirection} />
       </ReactFlow>
     </div>

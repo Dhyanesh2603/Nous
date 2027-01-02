@@ -16,6 +16,7 @@ import {
   toggleWatchMode,
 } from './services/api';
 import { useTheme } from './hooks/useTheme';
+import { useRepositoryAudit } from './hooks/useRepositoryAudit';
 import { AppShell, type DeepToolId, type WorkspaceId } from './components/ui/AppShell';
 import { PulseHome } from './components/dashboard/PulseHome';
 import { AllToolsDirectory } from './components/dashboard/AllToolsDirectory';
@@ -65,14 +66,30 @@ import { AnalystsHubModal } from './components/analysts/AnalystsHubModal';
 import { MCPConnectModal } from './components/mcp/MCPConnectModal';
 import './App.css';
 
+interface GraphTarget {
+  nodeId?: string;
+  paths: string[];
+}
+
+const EMPTY_NODES: GraphStructureResponse['nodes'] = [];
+const EMPTY_EDGES: GraphStructureResponse['edges'] = [];
+
+function graphPathKey(path: string) {
+  return path.replace(/\\/g, '/');
+}
+
 export function App() {
   const { theme, toggleTheme } = useTheme();
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('pulse');
   const [isWatching, setIsWatching] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>('file');
+  const [viewMode, setViewMode] = useState<ViewMode | 'auto'>('auto');
   const [layoutDirection, setLayoutDirection] = useState<'TB' | 'LR'>('TB');
   const [graphData, setGraphData] = useState<GraphStructureResponse | null>(null);
   const [selectedNode, setSelectedNode] = useState<GraphNodeData | null>(null);
+  const [graphTarget, setGraphTarget] = useState<GraphTarget | null>(null);
+  const [graphFocusId, setGraphFocusId] = useState<string>();
+  const [graphMessage, setGraphMessage] = useState('');
+  const graphRequest = useRef(0);
   const [samples, setSamples] = useState<SampleItem[]>([]);
   const [ingestModalTab, setIngestModalTab] = useState<'local' | 'git' | 'upload'>('local');
   const [hasEnteredProject, setHasEnteredProject] = useState(false);
@@ -137,41 +154,53 @@ export function App() {
 
   const [blastRadiusData, setBlastRadiusData] = useState<BlastRadiusResponse | null>(null);
   const [status, setStatus] = useState<any>(null);
+  const [ingestRevision, setIngestRevision] = useState(0);
+  const repoPath: string | undefined = status?.current_repo_path;
+  const repositoryKey = hasEnteredProject && status?.is_loaded && repoPath ? repoPath + ':' + ingestRevision : undefined;
+  const audit = useRepositoryAudit(repositoryKey);
   const [isLoading, setIsLoading] = useState(true);
   const prevRepoPathRef = useRef<string | undefined>(undefined);
 
   // Load graph structure from backend
-  const loadGraph = useCallback(async (mode: ViewMode) => {
+  const loadGraph = useCallback(async (mode: ViewMode | 'auto') => {
+    const requestId = ++graphRequest.current;
     setIsLoading(true);
     try {
       const statusRes = await fetchIngestStatus();
+      if (requestId !== graphRequest.current) return;
       const nextRepoPath = statusRes?.current_repo_path;
       if (prevRepoPathRef.current && prevRepoPathRef.current !== nextRepoPath) {
         setSelectedNode(null);
         setBlastRadiusData(null);
+        setGraphTarget(null);
+        setGraphFocusId(undefined);
+        setGraphMessage('');
       }
       prevRepoPathRef.current = nextRepoPath;
       setStatus(statusRes);
       if (statusRes && statusRes.is_loaded && nextRepoPath && statusRes.files_count > 0) {
-        const data = await fetchGraphStructure(mode);
-        setGraphData(data);
+        const lens = mode === 'auto' ? (statusRes.files_count > 100 ? 'module' : 'file') : mode;
+        const data = await fetchGraphStructure(lens);
+        if (requestId === graphRequest.current) setGraphData(data);
       } else {
         setGraphData(null);
         setSelectedNode(null);
         setBlastRadiusData(null);
       }
     } catch (err) {
-      console.error('Failed to load graph structure:', err);
-      setGraphData(null);
+      if (requestId === graphRequest.current) {
+        console.error('Failed to load graph structure:', err);
+        setGraphData(null);
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === graphRequest.current) setIsLoading(false);
     }
   }, []);
 
   // Load graph when view mode changes (and on initial mount)
   useEffect(() => {
     loadGraph(viewMode);
-  }, [loadGraph, viewMode]);
+  }, [loadGraph, viewMode, ingestRevision]);
 
   // Initial samples load (once on mount)
   useEffect(() => {
@@ -185,7 +214,8 @@ export function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       const hasOpenNativeDialog = Boolean(document.querySelector('dialog[open]'));
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        if (!hasEnteredProject || hasOpenNativeDialog) return;
+        if (!hasEnteredProject) return;
+        if (hasOpenNativeDialog && !isSearchOpen) return;
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
       }
@@ -194,7 +224,7 @@ export function App() {
         e.preventDefault();
         setIsArchitectAIOpen((prev) => !prev);
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !hasOpenNativeDialog) {
         setIsSearchOpen(false);
         setIsAnalyticsOpen(false);
         setIsSequenceOpen(false);
@@ -235,15 +265,21 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [hasEnteredProject]);
+  }, [hasEnteredProject, isSearchOpen]);
 
   const handleViewModeChange = (mode: ViewMode) => {
     setViewMode(mode);
     setBlastRadiusData(null);
+    setGraphTarget(null);
+    setGraphFocusId(undefined);
+    setGraphMessage('');
+    setSelectedNode(null);
   };
 
   const handleNodeClick = (nodeData: GraphNodeData) => {
     setSelectedNode(nodeData);
+    setGraphFocusId(undefined);
+    setGraphMessage('');
   };
 
   const handleCalculateBlastRadius = async (targetId: string, targetType: 'symbol' | 'file' = 'file') => {
@@ -256,33 +292,43 @@ export function App() {
     }
   };
 
-  const handleSelectSearchResult = (result: SearchResultItem) => {
-    const node = graphData?.nodes.find(
-      (n) =>
-        n.id === result.node_id ||
-        n.id === result.file_path ||
-        n.data.filePath === result.file_path ||
-        (result.relative_path && n.data.relativePath === result.relative_path)
-    );
-    if (node) {
-      setSelectedNode(node.data);
-      setActiveWorkspace('graph');
-    }
-  };
-
-  const handleFocusFileInGraph = (relativePath: string) => {
-    const norm = relativePath.replace(/\\/g, '/');
-    const node = graphData?.nodes.find(
-      (n) =>
-        n.data.relativePath?.replace(/\\/g, '/') === norm ||
-        n.data.filePath?.replace(/\\/g, '/').endsWith(norm) ||
-        n.id === relativePath
-    );
-    if (node) {
-      setSelectedNode(node.data);
-    }
+  const openGraphTarget = (target: GraphTarget) => {
+    setBlastRadiusData(null);
+    setSelectedNode(null);
+    setGraphMessage('');
+    setGraphFocusId(undefined);
+    setGraphTarget(target);
     setActiveWorkspace('graph');
   };
+
+  const handleSelectSearchResult = (result: SearchResultItem) => {
+    openGraphTarget({
+      nodeId: result.node_id,
+      paths: [result.file_path, result.relative_path].filter(Boolean).map(graphPathKey),
+    });
+  };
+
+  const handleFocusFileInGraph = (path: string) => {
+    openGraphTarget({ paths: [graphPathKey(path)] });
+  };
+
+  useEffect(() => {
+    if (!graphTarget || isLoading || (graphData && viewMode !== 'auto' && graphData.view_mode !== viewMode)) return;
+    const matchesPath = (value?: string) => value && graphTarget.paths.includes(graphPathKey(value));
+    const node = graphData?.nodes.find((item) => item.id === graphTarget.nodeId) ??
+      graphData?.nodes.find((item) => item.type === 'fileNode' &&
+        (matchesPath(item.data.relativePath) || matchesPath(item.data.filePath) || matchesPath(item.id)));
+    if (node) {
+      setSelectedNode(node.data);
+      setGraphFocusId(node.id);
+    } else if (graphData && graphData.view_mode !== 'file') {
+      setViewMode('file');
+      return;
+    } else {
+      setGraphMessage('The requested file could not be found in the graph.');
+    }
+    setGraphTarget(null);
+  }, [graphTarget, graphData, isLoading, viewMode]);
 
   const handleToggleWatch = async () => {
     try {
@@ -431,21 +477,36 @@ export function App() {
     setIsSequenceOpen(true);
   };
 
+  const refreshAfterIngest = () => {
+    setStatus(null);
+    setGraphData(null);
+    setSelectedNode(null);
+    setGraphTarget(null);
+    setGraphFocusId(undefined);
+    setGraphMessage('');
+    setBlastRadiusData(null);
+    setIsLoading(true);
+    setViewMode('auto');
+    setIngestRevision((revision) => revision + 1);
+  };
+
+  const enterAfterIngest = () => {
+    setHasEnteredProject(true);
+    setActiveWorkspace('pulse');
+    refreshAfterIngest();
+  };
+
   // 1. Initial Opening View: Ingestion Gateway (User selects Git, Local, or Upload mode first)
   if (!hasEnteredProject) {
     return (
       <LandingIngestPortal
-        onIngestSuccess={() => {
-          setHasEnteredProject(true);
-          setActiveWorkspace('pulse');
-          loadGraph(viewMode);
-        }}
+        onIngestSuccess={enterAfterIngest}
         samples={samples}
         currentLoadedPath={status?.is_loaded ? status?.current_repo_path : null}
         onResumeSession={() => {
           setHasEnteredProject(true);
           setActiveWorkspace('pulse');
-          loadGraph(viewMode);
+          if (!graphData && !isLoading) void loadGraph(viewMode);
         }}
         theme={theme}
         onToggleTheme={toggleTheme}
@@ -480,11 +541,7 @@ export function App() {
           </div>
         ) : !status?.is_loaded || !status?.current_repo_path ? (
           <LandingIngestPortal
-            onIngestSuccess={() => {
-              setHasEnteredProject(true);
-              setActiveWorkspace('pulse');
-              loadGraph(viewMode);
-            }}
+            onIngestSuccess={enterAfterIngest}
             samples={samples}
             currentLoadedPath={null}
             theme={theme}
@@ -492,10 +549,12 @@ export function App() {
           />
         ) : activeWorkspace === 'pulse' ? (
           <PulseHome
-            currentRepoPath={status?.current_repo_path}
+            key={repositoryKey}
+            currentRepoPath={repoPath}
             summary={graphData?.summary}
+            audit={audit.overview}
+            onRetryAudit={() => void audit.run()}
             onSelectWorkspace={setActiveWorkspace}
-            onOpenDeepTool={handleOpenDeepTool}
             onFocusFileInGraph={handleFocusFileInGraph}
             onOpenSearch={() => setIsSearchOpen(true)}
           />
@@ -515,7 +574,10 @@ export function App() {
           />
         ) : activeWorkspace === 'analysts' ? (
           <AnalystsHubModal
-            key={`ana-${status?.current_repo_path || 'none'}`}
+            key={repositoryKey}
+            audit={audit.detail}
+            onRunAudit={audit.run}
+            onFocusFileInGraph={handleFocusFileInGraph}
             inline
             isOpen
             onClose={() => setActiveWorkspace('pulse')}
@@ -531,47 +593,51 @@ export function App() {
           <AllToolsDirectory onOpenTool={handleOpenDeepTool} />
         ) : (
           <>
-            {/* Left Filter & Controls Toolbar */}
-            <FilterBar
-              summary={graphData?.summary}
-              layoutDirection={layoutDirection}
-              onToggleLayoutDirection={() =>
-                setLayoutDirection((prev) => (prev === 'TB' ? 'LR' : 'TB'))
-              }
-              isBlastRadiusActive={!!blastRadiusData}
-              onResetBlastRadius={() => setBlastRadiusData(null)}
-              currentViewMode={viewMode}
-              onViewModeChange={handleViewModeChange}
-              onOpenExport={() => setIsExportOpen(true)}
-            />
-
-            {/* Central Graph Canvas */}
-            <div className="flex-1 relative h-full">
-              {isLoading ? (
-                <div
-                  style={{ backgroundColor: 'var(--bg-canvas)' }}
-                  className="absolute inset-0 flex flex-col items-center justify-center opacity-90 z-20 gap-3"
-                >
-                  <div className="animate-spin rounded-full h-7 w-7 border-b-2" style={{ borderColor: 'var(--accent-primary)' }} />
-                  <span className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
-                    Building architecture topology...
-                  </span>
-                </div>
-              ) : null}
-
-              <ArchitectureCanvas
-                nodes={blastRadiusData ? blastRadiusData.subgraph_nodes : (graphData?.nodes || [])}
-                edges={blastRadiusData ? blastRadiusData.subgraph_edges : (graphData?.edges || [])}
-                onSelectNode={handleNodeClick}
+            <div className={'flex min-w-0 flex-1 flex-col ' + (selectedNode ? 'invisible lg:visible' : '')}>
+              <FilterBar
+                summary={graphData?.summary}
                 layoutDirection={layoutDirection}
+                onToggleLayoutDirection={() => setLayoutDirection((prev) => (prev === 'TB' ? 'LR' : 'TB'))}
                 isBlastRadiusActive={!!blastRadiusData}
+                onResetBlastRadius={() => setBlastRadiusData(null)}
+                currentViewMode={graphData?.view_mode ?? 'file'}
+                onViewModeChange={handleViewModeChange}
+                files={graphData?.nodes ?? EMPTY_NODES}
+                onFocusFile={handleFocusFileInGraph}
               />
+              {graphMessage && <p role="status" className="px-4 py-2 text-sm text-[var(--status-warn)]">{graphMessage}</p>}
+              <div className="relative min-h-0 flex-1">
+                {isLoading && (
+                  <div role="status" className="absolute inset-0 z-20 grid place-items-center bg-[var(--bg-canvas)] text-sm text-[var(--text-secondary)]">
+                    Building architecture graph…
+                  </div>
+                )}
+                {!isLoading && !graphData && (
+                  <div role="status" className="absolute inset-0 z-20 grid place-items-center bg-[var(--bg-canvas)]">
+                    <button type="button" className="nous-button" onClick={() => loadGraph(viewMode)}>Retry loading graph</button>
+                  </div>
+                )}
+                <ArchitectureCanvas
+                  nodes={blastRadiusData?.subgraph_nodes ?? graphData?.nodes ?? EMPTY_NODES}
+                  edges={blastRadiusData?.subgraph_edges ?? graphData?.edges ?? EMPTY_EDGES}
+                  onSelectNode={handleNodeClick}
+                  focusNodeId={graphFocusId}
+                  layoutDirection={layoutDirection}
+                  isBlastRadiusActive={!!blastRadiusData}
+                />
+              </div>
             </div>
-
-            {/* Right Inspector Drawer */}
             <NodeInspector
+              key={selectedNode?.id}
               node={selectedNode}
-              onClose={() => setSelectedNode(null)}
+              onOpenFile={handleFocusFileInGraph}
+              onClose={() => {
+                setSelectedNode(null);
+                setGraphFocusId(undefined);
+                if (window.matchMedia('(width < 64rem)').matches) {
+                  requestAnimationFrame(() => document.getElementById('graph-lens')?.focus());
+                }
+              }}
               onCalculateBlastRadius={(nodeId, nodeType = 'file') => handleCalculateBlastRadius(nodeId, nodeType)}
               onTraceSequence={handleTraceSequence}
               onAskArchitectAI={(nodeId, label) =>
@@ -610,26 +676,13 @@ export function App() {
           onClose={() => setIsSearchOpen(false)}
           onSelectResult={handleSelectSearchResult}
           onCalculateBlastRadius={(nodeId) => handleCalculateBlastRadius(nodeId, 'file')}
-          onNavigateScreen={(screen) => setActiveWorkspace(screen === 'graph' ? 'graph' : 'pulse')}
-          onViewModeChange={handleViewModeChange}
-          onOpenSecurity={() => setIsSecurityOpen(true)}
-          onOpenDatabase={() => setIsDatabaseOpen(true)}
+          onSelectWorkspace={setActiveWorkspace}
+          onOpenTool={handleOpenDeepTool}
           onOpenExport={() => setIsExportOpen(true)}
-          onOpenExecutiveReport={() => setIsExecutiveReportOpen(true)}
-          onOpenPlatformDocs={() => setIsPlatformDocsOpen(true)}
-          onOpenArchitectAI={() => handleOpenArchitectAI()}
-          onOpenRippleSimulator={() => handleOpenRippleSimulator()}
-          onOpenTimeMachine={() => setIsTimeMachineOpen(true)}
-          onOpenPRImpact={() => setIsPRImpactOpen(true)}
-          onOpenRules={() => setIsRulesOpen(true)}
           onOpenIngest={() => {
             setIngestModalTab('local');
             setIsIngestModalOpen(true);
           }}
-          onOpenContextCompiler={() => setActiveWorkspace('context')}
-          onOpenMemoryVault={() => setActiveWorkspace('memory')}
-          onOpenAnalystsHub={() => setActiveWorkspace('analysts')}
-          onOpenMCPConnect={() => setActiveWorkspace('agents')}
         />
 
         {/* Sequence Diagram Modal */}
@@ -929,9 +982,7 @@ export function App() {
         <IngestModal
           isOpen={isIngestModalOpen}
           onClose={() => setIsIngestModalOpen(false)}
-          onSuccess={() => {
-            loadGraph(viewMode);
-          }}
+          onSuccess={refreshAfterIngest}
           samples={samples}
           initialTab={ingestModalTab}
           currentRepoPath={status?.current_repo_path}

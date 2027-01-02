@@ -478,6 +478,7 @@ export interface BackendLayerMap {
 
 export interface FrameworkOverviewReport {
   detected_frameworks: string[];
+  framework_evidence?: Record<string, string[]>;
   frontend_components: ComponentInfo[];
   backend_layers: BackendLayerMap;
   routes_map: Array<Record<string, any>>;

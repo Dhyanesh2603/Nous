@@ -45,14 +45,14 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           )}
           <h1
             style={{ color: 'var(--text-primary)' }}
-            className="text-xl font-semibold tracking-tight truncate"
+            className="text-xl font-semibold tracking-tight"
           >
             {title}
           </h1>
           {subtitle && (
             <p
               style={{ color: 'var(--text-secondary)' }}
-              className="text-[13px] mt-0.5 truncate"
+              className="text-[13px] mt-0.5"
             >
               {subtitle}
             </p>

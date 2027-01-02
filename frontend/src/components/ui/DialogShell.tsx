@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface DialogShellProps {
@@ -10,6 +10,7 @@ interface DialogShellProps {
   headerActions?: React.ReactNode;
   maxWidthClass?: string;
   children: React.ReactNode;
+  initialFocusRef?: React.RefObject<HTMLElement | null>;
 }
 
 export const DialogShell: React.FC<DialogShellProps> = ({
@@ -21,28 +22,25 @@ export const DialogShell: React.FC<DialogShellProps> = ({
   headerActions,
   maxWidthClass = 'w-[min(92vw,72rem)]',
   children,
+  initialFocusRef,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const focusOnOpen = useRef(initialFocusRef);
+  focusOnOpen.current = initialFocusRef;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (isOpen) {
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
+    if (!isOpen || !dialog) return;
+    const previousFocus = document.activeElement;
+    dialog.showModal();
+    focusOnOpen.current?.current?.focus();
+    return () => {
       dialog.close();
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const handleNativeClose = () => onCloseRef.current();
-    dialog.addEventListener('close', handleNativeClose);
-    return () => dialog.removeEventListener('close', handleNativeClose);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected &&
+          (document.activeElement === document.body || dialog.contains(document.activeElement))) {
+        previousFocus.focus();
+      }
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -52,6 +50,30 @@ export const DialogShell: React.FC<DialogShellProps> = ({
       ref={dialogRef}
       className="nous-modal"
       aria-label={title}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab') return;
+        const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+          'button, input, select, textarea, a[href], summary, [tabindex]',
+        )).filter((element) => {
+          if (element.tabIndex < 0 || element.matches(':disabled') ||
+              !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden') return false;
+          const closedDetails = element.closest('details:not([open])');
+          return !closedDetails || element.closest('summary')?.parentElement === closedDetails;
+        });
+        const first = focusable[0];
+        const last = focusable.at(-1);
+        if (event.shiftKey && document.activeElement === first && last) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last && first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }}
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose();
       }}
@@ -61,7 +83,7 @@ export const DialogShell: React.FC<DialogShellProps> = ({
           backgroundColor: 'var(--bg-surface)',
           color: 'var(--text-primary)',
         }}
-        className={`${maxWidthClass} max-h-[88vh] flex flex-col rounded-lg overflow-hidden`}
+        className={`${maxWidthClass} max-h-[88dvh] flex flex-col rounded-lg overflow-hidden`}
       >
         <header
           style={{
@@ -87,7 +109,7 @@ export const DialogShell: React.FC<DialogShellProps> = ({
               {subtitle && (
                 <p
                   style={{ color: 'var(--text-secondary)' }}
-                  className="text-xs truncate mt-0.5"
+                  className="text-xs mt-0.5"
                 >
                   {subtitle}
                 </p>

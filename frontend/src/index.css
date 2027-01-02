@@ -227,3 +227,89 @@ dialog.nous-modal::backdrop {
   background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
+
+/* Workbench controls */
+:where(button, input, select, textarea, summary, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .nous-input {
+    min-height: 2.5rem;
+    border: 1px solid var(--border-default);
+    border-radius: 0.375rem;
+    background: var(--bg-inset);
+    padding: 0.5rem 0.75rem;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+  }
+
+  .nous-button {
+    display: inline-flex;
+    min-height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid var(--border-default);
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .nous-button:hover:enabled {
+    background: var(--bg-surface-hover);
+  }
+
+  .nous-button:disabled {
+    opacity: 0.55;
+  }
+
+  .nous-button-primary, .nous-button-primary:hover:enabled {
+    border-color: transparent;
+    background: var(--cta-bg);
+    color: var(--cta-text);
+  }
+
+  .nous-button-primary:hover:enabled {
+    filter: brightness(1.08);
+  }
+}
+
+.nous-graph-overview .nous-edge-label {
+  display: none;
+}
+
+.nous-graph-overview .react-flow__edge:not(.animated) {
+  opacity: 0.4;
+}
+
+.nous-module-short-name,
+.nous-graph-overview :is(.nous-module-name, .nous-module-count) {
+  display: none;
+}
+
+.nous-graph-overview .nous-module-short-name {
+  display: inline;
+}
+
+.nous-graph-overview .nous-module-label {
+  font-size: clamp(1.25rem, calc(12px / var(--nous-graph-zoom, 1)), 3rem);
+  line-height: 1.1;
+}
+
+[data-theme="light"] .code-viewer-container code[class*="language-"],
+[data-theme="light"] .code-viewer-container .token {
+  color: var(--text-primary);
+  text-shadow: none;
+}
+[data-theme="light"] .code-viewer-container :is(.keyword, .class-name, .function, .operator) {
+  color: var(--accent-primary);
+}
+[data-theme="light"] .code-viewer-container :is(.comment, .prolog) {
+  color: var(--text-muted);
+}
+[data-theme="light"] .code-viewer-container :is(.string, .attr-value, .regex) {
+  color: var(--status-pass);
+}

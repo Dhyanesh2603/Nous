@@ -196,8 +196,8 @@ export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({
             type="button"
             onClick={() => setShowForm((v) => !v)}
             style={{
-              backgroundColor: 'var(--accent-primary)',
-              color: 'var(--text-inverse)',
+              backgroundColor: 'var(--cta-bg)',
+              color: 'var(--cta-text)',
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
           >
@@ -407,8 +407,8 @@ export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({
                   type="submit"
                   disabled={isSaving}
                   style={{
-                    backgroundColor: 'var(--accent-primary)',
-                    color: 'var(--text-inverse)',
+                    backgroundColor: 'var(--cta-bg)',
+                    color: 'var(--cta-text)',
                   }}
                   className="px-4 py-1.5 rounded-md text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
