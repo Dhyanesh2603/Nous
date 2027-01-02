@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Network,
@@ -15,6 +15,7 @@ import {
   Eye,
   Grid,
   ChevronDown,
+  Ellipsis,
 } from 'lucide-react';
 import type { NousTheme } from '../../hooks/useTheme';
 
@@ -86,7 +87,6 @@ interface AppShellProps {
 const WORKSPACE_TABS: Array<{
   id: WorkspaceId;
   label: string;
-  count?: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'pulse', label: 'Overview', icon: Activity },
@@ -95,7 +95,7 @@ const WORKSPACE_TABS: Array<{
   { id: 'memory', label: 'Memory', icon: Bookmark },
   { id: 'analysts', label: 'Analysts', icon: ShieldCheck },
   { id: 'agents', label: 'MCP', icon: Plug },
-  { id: 'tools', label: 'Tools', count: '38', icon: Grid },
+  { id: 'tools', label: 'All Tools', icon: Grid },
 ];
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -112,6 +112,54 @@ export const AppShell: React.FC<AppShellProps> = ({
   onToggleTheme,
   children,
 }) => {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreMenu = useRef<HTMLDivElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!moreMenu.current?.contains(event.target as Node)) setMoreOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreOpen(false);
+        moreButton.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreOpen]);
+
+  const renderTab = (tab: (typeof WORKSPACE_TABS)[number], overflow = false) => {
+    const Icon = tab.icon;
+    const active = activeWorkspace === tab.id;
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        onClick={() => {
+          setMoreOpen(false);
+          if (overflow) moreButton.current?.focus();
+          onSelectWorkspace(tab.id);
+        }}
+        aria-current={active ? 'page' : undefined}
+        className={(overflow
+          ? 'flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm hover:bg-[var(--bg-surface-hover)]'
+          : 'inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1 text-xs font-medium sm:px-3 sm:text-sm') +
+          (active ? ' text-[var(--text-primary)]' : ' text-[var(--text-secondary)]')}
+        style={overflow ? undefined : { borderBottomColor: active ? 'var(--accent-primary)' : 'transparent' }}
+      >
+        <Icon className="size-4 shrink-0" />
+        {tab.label}
+      </button>
+    );
+  };
+
   const repoName = repoPath
     ? repoPath.split(/[/\\]/).filter(Boolean).pop() || 'Repository'
     : 'No Repository';
@@ -122,7 +170,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         backgroundColor: 'var(--bg-canvas)',
         color: 'var(--text-primary)',
       }}
-      className="h-[100dvh] w-screen flex flex-col overflow-hidden"
+      className="h-[100dvh] w-full flex flex-col overflow-hidden"
     >
       {/* Vercel / GitHub-style Dual-Row Header (No sidebar, no floating dock) */}
       <header
@@ -133,11 +181,12 @@ export const AppShell: React.FC<AppShellProps> = ({
         className="border-b shrink-0 z-30"
       >
         {/* Row 1: Brand / Repo Breadcrumb + Compact Utilities */}
-        <div className="h-[52px] px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div className="flex h-14 items-center justify-between gap-2 px-2 sm:gap-3 sm:px-6">
           {/* Left: Brand / Repo Breadcrumb */}
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
+              aria-label="Nous home"
               onClick={() => onSelectWorkspace('pulse')}
               className="flex items-center gap-2 rounded-md py-1 pr-1 hover:opacity-85 transition-opacity cursor-pointer shrink-0"
             >
@@ -150,7 +199,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               >
                 N
               </span>
-              <span className="text-sm font-semibold tracking-tight">Nous</span>
+              <span className="hidden text-sm font-semibold tracking-tight sm:inline">Nous</span>
             </button>
 
             <span style={{ color: 'var(--border-strong)' }} className="text-sm select-none">
@@ -159,6 +208,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
             <button
               type="button"
+              aria-label={'Switch repository, current repository ' + repoName}
               onClick={onOpenSwitchRepo}
               title={`Switch repository (${repoPath || 'none'})`}
               style={{ color: 'var(--text-primary)' }}
@@ -173,23 +223,25 @@ export const AppShell: React.FC<AppShellProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
+              aria-label="Search code and tools"
+              aria-keyshortcuts="Control+K Meta+K"
               onClick={onOpenCommandPalette}
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-default)',
                 color: 'var(--text-secondary)',
               }}
-              className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-md border text-xs hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="flex min-h-9 items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-md border text-xs hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               <Search className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden md:inline">Search or DSL...</span>
+              <span className="hidden lg:inline">Search code and tools</span>
               <kbd
                 style={{
                   backgroundColor: 'var(--bg-inset)',
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-muted)',
                 }}
-                className="hidden md:inline px-1.5 py-0.5 rounded border text-[10px] font-mono"
+                className="hidden lg:inline px-1.5 py-0.5 rounded border text-[10px] font-mono"
               >
                 ⌘K
               </kbd>
@@ -205,7 +257,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                   borderColor: isWatching ? 'var(--status-pass)' : 'var(--border-default)',
                   color: isWatching ? 'var(--status-pass)' : 'var(--text-secondary)',
                 }}
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                aria-pressed={isWatching}
+                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium hover:text-[var(--text-primary)] transition-colors cursor-pointer"
               >
                 {isWatching ? <Radio className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 <span>{isWatching ? 'Live' : 'Watch'}</span>
@@ -215,13 +268,15 @@ export const AppShell: React.FC<AppShellProps> = ({
             <button
               type="button"
               onClick={onOpenArchitectAI}
+              aria-label="Architect AI"
+              aria-keyshortcuts="Control+J Meta+J"
               title="Architect AI (Ctrl+J)"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-default)',
                 color: 'var(--text-primary)',
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md border text-xs font-medium hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+              className="inline-flex min-h-9 items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md border text-xs font-medium hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
               <span className="hidden sm:inline">Architect AI</span>
@@ -237,7 +292,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 borderColor: 'var(--border-default)',
                 color: 'var(--text-secondary)',
               }}
-              className="p-1.5 rounded-md border hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              className="grid size-9 place-items-center rounded-md border hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
             </button>
@@ -252,48 +307,53 @@ export const AppShell: React.FC<AppShellProps> = ({
                 borderColor: 'var(--border-default)',
                 color: 'var(--text-secondary)',
               }}
-              className="p-1.5 rounded-md border hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              className="grid size-9 place-items-center rounded-md border hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
           </div>
         </div>
 
-        {/* Row 2: Inline Workspace Tabs */}
-        <nav
-          aria-label="Workspace navigation"
-          className="px-4 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar"
-        >
-          {WORKSPACE_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeWorkspace === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onSelectWorkspace(tab.id)}
-                style={{
-                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  borderBottomColor: active ? 'var(--accent-primary)' : 'transparent',
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 text-[13px] font-medium whitespace-nowrap hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+        <nav aria-label="Workspace navigation" className="hidden items-center gap-1 px-6 md:flex">
+          {WORKSPACE_TABS.map((tab) => renderTab(tab))}
+        </nav>
+
+        <nav aria-label="Workspace navigation" className="relative grid grid-cols-4 gap-1 px-2 md:hidden">
+          {WORKSPACE_TABS.slice(0, 3).map((tab) => renderTab(tab))}
+          <div ref={moreMenu} onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
+          }}>
+            <button
+              ref={moreButton}
+              type="button"
+              aria-expanded={moreOpen}
+              aria-controls={moreOpen ? 'more-workspaces' : undefined}
+              onClick={() => setMoreOpen((previous) => !previous)}
+              className="flex min-h-11 w-full items-center justify-center gap-1 border-b-2 px-1 text-xs font-medium"
+              style={{ borderColor: WORKSPACE_TABS.slice(3).some((tab) => tab.id === activeWorkspace)
+                ? 'var(--accent-primary)' : 'transparent' }}
+            >
+              <Ellipsis className="size-4" /> More
+            </button>
+            {moreOpen && (
+              <div
+                id="more-workspaces"
+                className="absolute inset-x-2 top-full z-40 mt-1 max-h-[60dvh] overflow-y-auto rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-1 shadow-lg"
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-                {tab.count && (
-                  <span
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      color: 'var(--text-muted)',
-                    }}
-                    className="ml-0.5 px-1.5 py-0.5 rounded text-[11px] font-mono tabular-nums"
+                {WORKSPACE_TABS.slice(3).map((tab) => renderTab(tab, true))}
+                {onToggleWatch && (
+                  <button
+                    type="button"
+                    aria-pressed={isWatching}
+                    onClick={onToggleWatch}
+                    className="flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm hover:bg-[var(--bg-surface-hover)]"
                   >
-                    {tab.count}
-                  </span>
+                    {isWatching ? <Radio className="size-4" /> : <Eye className="size-4" />} Watch files
+                  </button>
                 )}
-              </button>
-            );
-          })}
+              </div>
+            )}
+          </div>
         </nav>
       </header>
 
