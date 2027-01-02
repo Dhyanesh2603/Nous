@@ -185,7 +185,8 @@ export function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       const hasOpenNativeDialog = Boolean(document.querySelector('dialog[open]'));
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        if (!hasEnteredProject || hasOpenNativeDialog) return;
+        if (!hasEnteredProject) return;
+        if (hasOpenNativeDialog && !isSearchOpen) return;
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
       }
@@ -194,7 +195,7 @@ export function App() {
         e.preventDefault();
         setIsArchitectAIOpen((prev) => !prev);
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !hasOpenNativeDialog) {
         setIsSearchOpen(false);
         setIsAnalyticsOpen(false);
         setIsSequenceOpen(false);
@@ -235,7 +236,7 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [hasEnteredProject]);
+  }, [hasEnteredProject, isSearchOpen]);
 
   const handleViewModeChange = (mode: ViewMode) => {
     setViewMode(mode);
@@ -610,26 +611,13 @@ export function App() {
           onClose={() => setIsSearchOpen(false)}
           onSelectResult={handleSelectSearchResult}
           onCalculateBlastRadius={(nodeId) => handleCalculateBlastRadius(nodeId, 'file')}
-          onNavigateScreen={(screen) => setActiveWorkspace(screen === 'graph' ? 'graph' : 'pulse')}
-          onViewModeChange={handleViewModeChange}
-          onOpenSecurity={() => setIsSecurityOpen(true)}
-          onOpenDatabase={() => setIsDatabaseOpen(true)}
+          onSelectWorkspace={setActiveWorkspace}
+          onOpenTool={handleOpenDeepTool}
           onOpenExport={() => setIsExportOpen(true)}
-          onOpenExecutiveReport={() => setIsExecutiveReportOpen(true)}
-          onOpenPlatformDocs={() => setIsPlatformDocsOpen(true)}
-          onOpenArchitectAI={() => handleOpenArchitectAI()}
-          onOpenRippleSimulator={() => handleOpenRippleSimulator()}
-          onOpenTimeMachine={() => setIsTimeMachineOpen(true)}
-          onOpenPRImpact={() => setIsPRImpactOpen(true)}
-          onOpenRules={() => setIsRulesOpen(true)}
           onOpenIngest={() => {
             setIngestModalTab('local');
             setIsIngestModalOpen(true);
           }}
-          onOpenContextCompiler={() => setActiveWorkspace('context')}
-          onOpenMemoryVault={() => setActiveWorkspace('memory')}
-          onOpenAnalystsHub={() => setActiveWorkspace('analysts')}
-          onOpenMCPConnect={() => setActiveWorkspace('agents')}
         />
 
         {/* Sequence Diagram Modal */}
