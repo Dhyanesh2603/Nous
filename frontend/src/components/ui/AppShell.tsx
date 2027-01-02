@@ -94,32 +94,62 @@ interface AppShellProps {
 const DOCK_ITEMS: Array<{
   id: WorkspaceId;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+  soft: string;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
 }> = [
-  { id: 'pulse', label: 'Overview', icon: Activity },
-  { id: 'graph', label: 'Graph', icon: Network },
-  { id: 'context', label: 'Context', icon: Layers },
-  { id: 'memory', label: 'Memory', icon: Bookmark },
-  { id: 'analysts', label: 'Analysts', icon: ShieldCheck },
-  { id: 'agents', label: 'MCP', icon: Plug },
-  { id: 'tools', label: 'All Tools', icon: Grid },
+  { id: 'pulse', label: 'Overview', color: 'var(--sig-graph)', soft: 'var(--sig-graph-soft)', icon: Activity },
+  { id: 'graph', label: 'Graph', color: 'var(--sig-graph)', soft: 'var(--sig-graph-soft)', icon: Network },
+  { id: 'context', label: 'Context', color: 'var(--sig-context)', soft: 'var(--sig-context-soft)', icon: Layers },
+  { id: 'memory', label: 'Memory', color: 'var(--sig-memory)', soft: 'var(--sig-memory-soft)', icon: Bookmark },
+  { id: 'analysts', label: 'Analysts', color: 'var(--sig-ai)', soft: 'var(--sig-ai-soft)', icon: ShieldCheck },
+  { id: 'agents', label: 'MCP', color: 'var(--sig-data)', soft: 'var(--sig-data-soft)', icon: Plug },
+  { id: 'tools', label: 'All Tools', color: 'var(--sig-security)', soft: 'var(--sig-security-soft)', icon: Grid },
 ];
 
 const QUICK_POPOVER_TOOLS: Array<{
   id: DeepToolId;
   label: string;
   desc: string;
+  color: string;
+  soft: string;
   icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
 }> = [
-  { id: 'ripple', label: 'Ripple Simulator', desc: 'Cascading failure & contract radar', icon: Activity },
-  { id: 'drift', label: 'Clean Arch & Drift', desc: '4-tier boundaries & git coupling', icon: ShieldCheck },
-  { id: 'archaeology', label: 'Code Archaeology', desc: 'Origin commits & #HACK/#TODO flags', icon: Compass },
-  { id: 'security', label: 'Security SAST', desc: 'Secrets, injections & taint sinks', icon: ShieldAlert },
-  { id: 'data', label: 'Database & ERD', desc: 'Tables, foreign keys & schemas', icon: Database },
-  { id: 'dead_code', label: 'Dead Code & Clones', desc: 'Unreferenced symbols & cleanup', icon: Trash2 },
-  { id: 'history', label: 'Time Machine', desc: 'Step backward through git topology', icon: Clock },
-  { id: 'pr_docs', label: 'PR Impact Review', desc: 'Blast radius & PR review Markdown', icon: GitPullRequest },
+  { id: 'ripple', label: 'Ripple Simulator', desc: 'Cascading failure & contract radar', color: 'var(--sig-security)', soft: 'var(--sig-security-soft)', icon: Activity },
+  { id: 'drift', label: 'Clean Arch & Drift', desc: '4-tier boundaries & git coupling', color: 'var(--sig-graph)', soft: 'var(--sig-graph-soft)', icon: ShieldCheck },
+  { id: 'archaeology', label: 'Code Archaeology', desc: 'Origin commits & #HACK/#TODO flags', color: 'var(--sig-context)', soft: 'var(--sig-context-soft)', icon: Compass },
+  { id: 'security', label: 'Security SAST', desc: 'Secrets, injections & taint sinks', color: 'var(--sig-security)', soft: 'var(--sig-security-soft)', icon: ShieldAlert },
+  { id: 'data', label: 'Database & ERD', desc: 'Tables, foreign keys & schemas', color: 'var(--sig-data)', soft: 'var(--sig-data-soft)', icon: Database },
+  { id: 'dead_code', label: 'Dead Code & Clones', desc: 'Unreferenced symbols & cleanup', color: 'var(--sig-memory)', soft: 'var(--sig-memory-soft)', icon: Trash2 },
+  { id: 'history', label: 'Time Machine', desc: 'Step backward through git topology', color: 'var(--sig-ai)', soft: 'var(--sig-ai-soft)', icon: Clock },
+  { id: 'pr_docs', label: 'PR Impact Review', desc: 'Blast radius & PR review Markdown', color: 'var(--sig-context)', soft: 'var(--sig-context-soft)', icon: GitPullRequest },
 ];
+
+const NousEmblem: React.FC = () => (
+  <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true" className="shrink-0">
+    <rect
+      x="1"
+      y="1"
+      width="30"
+      height="30"
+      rx="8"
+      fill="var(--bg-surface)"
+      stroke="var(--border-default)"
+      strokeWidth="1.5"
+    />
+    <path
+      d="M9.5 22V10L22.5 22V10"
+      stroke="var(--text-primary)"
+      strokeWidth="2.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="9.5" cy="10" r="2.75" fill="var(--sig-graph)" />
+    <circle cx="22.5" cy="10" r="2.75" fill="var(--sig-ai)" />
+    <circle cx="9.5" cy="22" r="2.75" fill="var(--sig-memory)" />
+    <circle cx="22.5" cy="22" r="2.75" fill="var(--sig-context)" />
+  </svg>
+);
 
 export const AppShell: React.FC<AppShellProps> = ({
   repoPath,
@@ -167,33 +197,25 @@ export const AppShell: React.FC<AppShellProps> = ({
         backgroundColor: 'var(--bg-canvas)',
         color: 'var(--text-primary)',
       }}
-      className="h-screen w-screen flex flex-col overflow-hidden relative"
+      className="h-[100dvh] w-screen flex flex-col overflow-hidden relative"
     >
-      {/* Slim High-Contrast Top Telemetry Ribbon (52px) */}
+      {/* Slim Top Command Ribbon (54px) */}
       <header
         style={{
           backgroundColor: 'var(--bg-shell)',
           borderColor: 'var(--border-subtle)',
         }}
-        className="h-[52px] border-b px-4 flex items-center justify-between gap-3 shrink-0 z-30"
+        className="h-[54px] border-b px-4 flex items-center justify-between gap-3 shrink-0 z-30"
       >
-        {/* Left: Brand + Active Repo Pill */}
+        {/* Left: Brand + Active Repo Switcher */}
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => onSelectWorkspace('pulse')}
-            className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer shrink-0"
+            className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer shrink-0"
           >
-            <span
-              style={{
-                background: 'var(--cta-bg)',
-                color: 'var(--cta-text)',
-              }}
-              className="w-6 h-6 rounded-md flex items-center justify-center font-mono text-xs font-extrabold"
-            >
-              N
-            </span>
-            <span className="text-sm font-bold tracking-tight">Nous</span>
+            <NousEmblem />
+            <span className="text-[15px] font-bold tracking-tight">Nous</span>
           </button>
 
           <button
@@ -205,15 +227,15 @@ export const AppShell: React.FC<AppShellProps> = ({
               borderColor: 'var(--border-default)',
               color: 'var(--text-primary)',
             }}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-mono font-medium truncate max-w-[230px] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono font-medium truncate max-w-[230px] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
           >
-            <FolderGit2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+            <FolderGit2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--sig-memory)' }} />
             <span className="truncate">{repoName}</span>
             <ChevronDown className="w-3 h-3 shrink-0" style={{ color: 'var(--text-muted)' }} />
           </button>
         </div>
 
-        {/* Center: Global Search & Ask Bar */}
+        {/* Center: Global Search & DSL Command Bar */}
         <button
           type="button"
           onClick={onOpenCommandPalette}
@@ -222,10 +244,10 @@ export const AppShell: React.FC<AppShellProps> = ({
             borderColor: 'var(--border-default)',
             color: 'var(--text-secondary)',
           }}
-          className="hidden md:flex items-center justify-between gap-4 w-full max-w-lg px-3.5 py-1.5 rounded-full border text-xs hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          className="hidden md:flex items-center justify-between gap-4 w-full max-w-lg px-3.5 py-1.5 rounded-lg border text-[13px] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           <span className="flex items-center gap-2 truncate">
-            <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+            <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--sig-graph)' }} />
             <span className="truncate">Search code, run DSL, or ask Nous anything...</span>
           </span>
           <kbd
@@ -234,24 +256,24 @@ export const AppShell: React.FC<AppShellProps> = ({
               borderColor: 'var(--border-default)',
               color: 'var(--text-primary)',
             }}
-            className="px-2 py-0.5 rounded-full border text-[10px] font-mono shrink-0"
+            className="px-2 py-0.5 rounded border text-[11px] font-mono shrink-0"
           >
             Ctrl K
           </kbd>
         </button>
 
-        {/* Right: Tools Mega-Menu + Live Watch + Architect AI + Export + Theme */}
+        {/* Right: Tools Popover + Live Watch + Architect AI + Export + Theme */}
         <div className="flex items-center gap-1.5 shrink-0">
           <div className="relative" ref={toolsMenuRef}>
             <button
               type="button"
               onClick={() => setToolsOpen((v) => !v)}
               style={{
-                background: toolsOpen ? 'var(--cta-bg)' : 'var(--bg-surface)',
-                borderColor: toolsOpen ? 'var(--accent-primary)' : 'var(--border-default)',
-                color: toolsOpen ? 'var(--cta-text)' : 'var(--text-primary)',
+                backgroundColor: toolsOpen ? 'var(--sig-graph-soft)' : 'var(--bg-surface)',
+                borderColor: toolsOpen ? 'var(--sig-graph)' : 'var(--border-default)',
+                color: toolsOpen ? 'var(--sig-graph)' : 'var(--text-primary)',
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[13px] font-semibold hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
               <Grid className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Tools</span>
@@ -263,25 +285,20 @@ export const AppShell: React.FC<AppShellProps> = ({
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-default)',
-                  boxShadow: '0 24px 56px rgba(0, 0, 0, 0.6)',
+                  boxShadow: '0 24px 56px rgba(0, 0, 0, 0.5)',
                 }}
-                className="absolute right-0 mt-2 w-[480px] max-w-[92vw] rounded-xl border p-3 z-50 space-y-2.5"
+                className="absolute right-0 mt-2 w-[490px] max-w-[92vw] rounded-xl border p-3 z-50 space-y-2.5"
               >
                 <div className="flex items-center justify-between px-1">
-                  <span
-                    style={{ color: 'var(--accent-primary)' }}
-                    className="text-[11px] font-mono font-semibold uppercase tracking-wider"
-                  >
-                    Quick Intelligence Tools
-                  </span>
+                  <span className="text-xs font-semibold">Quick intelligence tools</span>
                   <button
                     type="button"
                     onClick={() => {
                       setToolsOpen(false);
                       onSelectWorkspace('tools');
                     }}
-                    style={{ color: 'var(--text-primary)' }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold hover:text-[var(--accent-primary)] cursor-pointer"
+                    style={{ color: 'var(--sig-graph)' }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold hover:underline cursor-pointer"
                   >
                     Browse all 38 tools <ArrowRight className="w-3 h-3" />
                   </button>
@@ -302,12 +319,17 @@ export const AppShell: React.FC<AppShellProps> = ({
                           backgroundColor: 'var(--bg-inset)',
                           borderColor: 'var(--border-subtle)',
                         }}
-                        className="flex items-start gap-2.5 p-2.5 rounded-lg border text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                        className="flex items-start gap-2.5 p-2.5 rounded-lg border text-left hover:border-[var(--border-default)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                       >
-                        <Icon
-                          className="w-4 h-4 shrink-0 mt-0.5"
-                          style={{ color: 'var(--accent-primary)' }}
-                        />
+                        <span
+                          style={{
+                            backgroundColor: item.soft,
+                            color: item.color,
+                          }}
+                          className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5"
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                        </span>
                         <div className="min-w-0">
                           <div className="text-xs font-semibold">{item.label}</div>
                           <div
@@ -331,13 +353,13 @@ export const AppShell: React.FC<AppShellProps> = ({
               onClick={onToggleWatch}
               title="Toggle Live Filesystem Watch"
               style={{
-                backgroundColor: isWatching ? 'var(--accent-live-soft)' : 'var(--bg-surface)',
-                borderColor: isWatching ? 'var(--accent-live)' : 'var(--border-subtle)',
-                color: isWatching ? 'var(--accent-live)' : 'var(--text-secondary)',
+                backgroundColor: isWatching ? 'var(--sig-memory-soft)' : 'var(--bg-surface)',
+                borderColor: isWatching ? 'var(--sig-memory)' : 'var(--border-subtle)',
+                color: isWatching ? 'var(--sig-memory)' : 'var(--text-secondary)',
               }}
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-mono font-medium transition-colors cursor-pointer hover:text-[var(--text-primary)]"
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono font-medium transition-colors cursor-pointer hover:text-[var(--text-primary)]"
             >
-              {isWatching ? <Radio className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+              {isWatching ? <Radio className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               <span>{isWatching ? 'Live' : 'Watch'}</span>
             </button>
           )}
@@ -347,10 +369,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={onOpenArchitectAI}
             title="Architect AI (Ctrl+J)"
             style={{
-              background: 'var(--cta-bg)',
-              color: 'var(--cta-text)',
+              backgroundColor: 'var(--sig-ai-soft)',
+              borderColor: 'var(--sig-ai)',
+              color: 'var(--sig-ai)',
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[13px] font-semibold transition-colors hover:brightness-110 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">Architect AI</span>
@@ -360,12 +383,13 @@ export const AppShell: React.FC<AppShellProps> = ({
             type="button"
             onClick={onOpenExport}
             title="Export Graph & Report"
+            aria-label="Export Graph and Report"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
-            className="p-1.5 rounded-md border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            className="p-2 rounded-lg border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
           </button>
@@ -378,9 +402,9 @@ export const AppShell: React.FC<AppShellProps> = ({
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
+              color: theme === 'dark' ? 'var(--sig-context)' : 'var(--sig-ai)',
             }}
-            className="p-1.5 rounded-md border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            className="p-2 rounded-lg border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
@@ -392,7 +416,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         {children}
       </main>
 
-      {/* Floating Bottom Spatial Pill Dock */}
+      {/* Floating Bottom Spatial Pill Dock with Domain Signal Color-Coding */}
       <nav
         aria-label="Workspace Dock"
         className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none max-w-[95vw]"
@@ -401,10 +425,10 @@ export const AppShell: React.FC<AppShellProps> = ({
           style={{
             backgroundColor: 'var(--bg-dock)',
             borderColor: 'var(--border-default)',
-            backdropFilter: 'blur(16px)',
-            boxShadow: '0 14px 42px rgba(0, 0, 0, 0.55)',
+            backdropFilter: 'blur(14px)',
+            boxShadow: '0 14px 42px rgba(0, 0, 0, 0.48)',
           }}
-          className="pointer-events-auto flex items-center gap-1 p-1.5 rounded-full border overflow-x-auto"
+          className="pointer-events-auto flex items-center gap-1 p-1.5 rounded-full border overflow-x-auto no-scrollbar"
         >
           {DOCK_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -415,12 +439,16 @@ export const AppShell: React.FC<AppShellProps> = ({
                 type="button"
                 onClick={() => onSelectWorkspace(item.id)}
                 style={{
-                  background: active ? 'var(--cta-bg)' : 'transparent',
-                  color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
+                  backgroundColor: active ? item.soft : 'transparent',
+                  borderColor: active ? item.color : 'transparent',
+                  color: active ? item.color : 'var(--text-secondary)',
                 }}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <Icon
+                  className="w-3.5 h-3.5 shrink-0"
+                  style={{ color: active ? item.color : undefined }}
+                />
                 <span>{item.label}</span>
               </button>
             );

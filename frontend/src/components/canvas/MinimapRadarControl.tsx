@@ -133,9 +133,9 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
                     type="button"
                     onClick={() => jumpToSector(sec)}
                     style={{
-                      backgroundColor: active ? 'var(--cta-bg)' : 'var(--bg-surface)',
-                      borderColor: active ? 'var(--cta-bg)' : 'var(--border-subtle)',
-                      color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
+                      backgroundColor: active ? 'var(--sig-graph-soft)' : 'var(--bg-surface)',
+                      borderColor: active ? 'var(--sig-graph)' : 'var(--border-subtle)',
+                      color: active ? 'var(--sig-graph)' : 'var(--text-secondary)',
                     }}
                     className="px-1.5 py-1 rounded border text-center font-semibold flex items-center justify-center gap-0.5 cursor-pointer"
                   >
@@ -153,9 +153,9 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
             >
               <MiniMap
                 nodeColor={(node) => {
-                  if (node.type === 'moduleNode') return '#2563eb';
-                  if (node.type === 'symbolNode') return '#059669';
-                  return '#64748b';
+                  if (node.type === 'moduleNode') return '#3b82f6';
+                  if (node.type === 'symbolNode') return '#8b5cf6';
+                  return '#06b6d4';
                 }}
                 nodeStrokeColor="var(--border-default)"
                 nodeStrokeWidth={1}

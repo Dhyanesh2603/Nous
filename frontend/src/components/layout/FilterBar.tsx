@@ -37,7 +37,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           borderColor: 'var(--border-default)',
           color: 'var(--text-primary)',
         }}
-        className="flex items-center gap-1.5 px-3 py-2 rounded-lg border hover:border-[var(--border-strong)] transition cursor-pointer"
+        className="flex items-center gap-1.5 px-3 py-2 rounded-lg border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
         title={`Switch to ${layoutDirection === 'TB' ? 'Horizontal (LR)' : 'Vertical (TB)'} Layout`}
       >
         {layoutDirection === 'TB' ? (
@@ -63,7 +63,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             borderColor: 'var(--border-default)',
             color: 'var(--text-primary)',
           }}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg border hover:border-[var(--border-strong)] transition cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
           title="Export Architecture as PNG, SVG, or Mermaid.js"
         >
           <Download className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -81,16 +81,16 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           }}
           className="hidden sm:flex items-center gap-3 px-3 py-2 rounded-lg border"
         >
-          <span>
-            <strong style={{ color: 'var(--text-primary)' }}>{summary.total_files}</strong> files
+          <span className="tabular-nums">
+            <strong style={{ color: 'var(--sig-graph)' }}>{summary.total_files}</strong> files
           </span>
           <span>•</span>
-          <span>
-            <strong style={{ color: 'var(--accent-primary)' }}>{summary.total_symbols}</strong> symbols
+          <span className="tabular-nums">
+            <strong style={{ color: 'var(--sig-ai)' }}>{summary.total_symbols}</strong> symbols
           </span>
           <span>•</span>
-          <span>
-            <strong style={{ color: 'var(--text-primary)' }}>{summary.total_dependencies}</strong> dependencies
+          <span className="tabular-nums">
+            <strong style={{ color: 'var(--sig-data)' }}>{summary.total_dependencies}</strong> dependencies
           </span>
           {summary.circular_cycles_count > 0 && (
             <>

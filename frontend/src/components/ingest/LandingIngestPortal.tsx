@@ -31,6 +31,197 @@ interface LandingIngestPortalProps {
   onToggleTheme?: () => void;
 }
 
+const NousMark: React.FC<{ size?: number }> = ({ size = 32 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 32 32"
+    fill="none"
+    aria-hidden="true"
+    className="shrink-0"
+  >
+    <rect
+      x="1"
+      y="1"
+      width="30"
+      height="30"
+      rx="8"
+      fill="var(--bg-surface)"
+      stroke="var(--border-default)"
+      strokeWidth="1.5"
+    />
+    <path
+      d="M9.5 22V10L22.5 22V10"
+      stroke="var(--text-primary)"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="9.5" cy="10" r="2.75" fill="var(--sig-graph)" />
+    <circle cx="22.5" cy="10" r="2.75" fill="var(--sig-ai)" />
+    <circle cx="9.5" cy="22" r="2.75" fill="var(--sig-memory)" />
+    <circle cx="22.5" cy="22" r="2.75" fill="var(--sig-context)" />
+  </svg>
+);
+
+const ArchitectureSchematic: React.FC = () => (
+  <div
+    style={{
+      backgroundColor: 'var(--bg-surface)',
+      borderColor: 'var(--border-default)',
+    }}
+    className="rounded-xl border p-5 space-y-4"
+  >
+    <div className="flex items-center justify-between">
+      <h2 className="text-sm font-semibold tracking-tight">Intelligence pipeline</h2>
+      <span style={{ color: 'var(--text-muted)' }} className="text-xs font-mono">
+        10+ languages · local-first
+      </span>
+    </div>
+
+    <svg
+      viewBox="0 0 444 216"
+      className="w-full h-auto block"
+      role="img"
+      aria-label="Nous architecture pipeline connecting source AST parsing to Knowledge Graph, Context Compiler, Memory Vault, Autonomous Analysts, Security SAST, and MCP Server"
+    >
+      {/* Connection Rails */}
+      <g stroke="var(--border-default)" strokeWidth="1.4" fill="none">
+        <path d="M 104 108 H 146" />
+        <path d="M 146 36 V 180" />
+        <path d="M 146 36 H 170" />
+        <path d="M 146 108 H 170" />
+        <path d="M 146 180 H 170" />
+        <path d="M 308 36 H 330 V 72 H 348" />
+        <path d="M 308 108 H 348" />
+        <path d="M 308 180 H 330 V 144 H 348" />
+      </g>
+
+      {/* Node: Source AST */}
+      <g transform="translate(8, 78)">
+        <rect
+          width="96"
+          height="60"
+          rx="8"
+          fill="var(--bg-inset)"
+          stroke="var(--border-default)"
+          strokeWidth="1.2"
+        />
+        <rect x="0" y="10" width="3.5" height="40" rx="1.75" fill="var(--text-primary)" />
+        <text x="14" y="27" fill="var(--text-primary)" fontSize="11.5" fontWeight="600" fontFamily="var(--font-sans)">
+          Source AST
+        </text>
+        <text x="14" y="44" fill="var(--text-muted)" fontSize="10" fontFamily="var(--font-mono)">
+          Tree-sitter
+        </text>
+      </g>
+
+      {/* Middle Tier: 3 Core Engines */}
+      <g transform="translate(170, 12)">
+        <rect width="138" height="48" rx="8" fill="var(--sig-graph-soft)" stroke="var(--sig-graph)" strokeWidth="1.2" />
+        <circle cx="14" cy="24" r="4" fill="var(--sig-graph)" />
+        <text x="26" y="22" fill="var(--text-primary)" fontSize="11" fontWeight="600" fontFamily="var(--font-sans)">
+          Knowledge Graph
+        </text>
+        <text x="26" y="36" fill="var(--text-secondary)" fontSize="9.5" fontFamily="var(--font-mono)">
+          Calls &amp; deps
+        </text>
+      </g>
+
+      <g transform="translate(170, 84)">
+        <rect width="138" height="48" rx="8" fill="var(--sig-context-soft)" stroke="var(--sig-context)" strokeWidth="1.2" />
+        <circle cx="14" cy="24" r="4" fill="var(--sig-context)" />
+        <text x="26" y="22" fill="var(--text-primary)" fontSize="11" fontWeight="600" fontFamily="var(--font-sans)">
+          Hybrid Index
+        </text>
+        <text x="26" y="36" fill="var(--text-secondary)" fontSize="9.5" fontFamily="var(--font-mono)">
+          BM25 + HNSW
+        </text>
+      </g>
+
+      <g transform="translate(170, 156)">
+        <rect width="138" height="48" rx="8" fill="var(--sig-memory-soft)" stroke="var(--sig-memory)" strokeWidth="1.2" />
+        <circle cx="14" cy="24" r="4" fill="var(--sig-memory)" />
+        <text x="26" y="22" fill="var(--text-primary)" fontSize="11" fontWeight="600" fontFamily="var(--font-sans)">
+          Memory Vault
+        </text>
+        <text x="26" y="36" fill="var(--text-secondary)" fontSize="9.5" fontFamily="var(--font-mono)">
+          ADRs &amp; history
+        </text>
+      </g>
+
+      {/* Right Tier: Intelligence Outputs */}
+      <g transform="translate(348, 48)">
+        <rect width="88" height="44" rx="8" fill="var(--sig-ai-soft)" stroke="var(--sig-ai)" strokeWidth="1.2" />
+        <text x="12" y="20" fill="var(--text-primary)" fontSize="10.5" fontWeight="600" fontFamily="var(--font-sans)">
+          5 Analysts
+        </text>
+        <text x="12" y="34" fill="var(--sig-ai)" fontSize="9.5" fontFamily="var(--font-mono)">
+          Audit A-F
+        </text>
+      </g>
+
+      <g transform="translate(348, 100)">
+        <rect width="88" height="44" rx="8" fill="var(--sig-security-soft)" stroke="var(--sig-security)" strokeWidth="1.2" />
+        <text x="12" y="20" fill="var(--text-primary)" fontSize="10.5" fontWeight="600" fontFamily="var(--font-sans)">
+          SAST &amp; Risk
+        </text>
+        <text x="12" y="34" fill="var(--sig-security)" fontSize="9.5" fontFamily="var(--font-mono)">
+          Ripple sim
+        </text>
+      </g>
+
+      <g transform="translate(348, 152)">
+        <rect width="88" height="44" rx="8" fill="var(--sig-data-soft)" stroke="var(--sig-data)" strokeWidth="1.2" />
+        <text x="12" y="20" fill="var(--text-primary)" fontSize="10.5" fontWeight="600" fontFamily="var(--font-sans)">
+          MCP Server
+        </text>
+        <text x="12" y="34" fill="var(--sig-data)" fontSize="9.5" fontFamily="var(--font-mono)">
+          7 AI tools
+        </text>
+      </g>
+    </svg>
+
+    {/* Clean hairline capability ledger (no nested cards, no 01/02 numbering) */}
+    <ul style={{ borderColor: 'var(--border-subtle)' }} className="divide-y pt-1">
+      {[
+        {
+          color: 'var(--sig-graph)',
+          title: 'Interactive dependency & call topology',
+          body: 'Trace blast radius, cycles, clean-architecture drift, and ripple cascades across every file.',
+        },
+        {
+          color: 'var(--sig-context)',
+          title: 'Token-budgeted AI context compiler',
+          body: 'Distill large repositories into minimal, cited context packages for Claude Code, Cursor, and Copilot.',
+        },
+        {
+          color: 'var(--sig-memory)',
+          title: 'Persistent repository memory & 5 analysts',
+          body: 'Mine architectural decisions, security sinks, dead code, and test gaps automatically.',
+        },
+      ].map((item) => (
+        <li
+          key={item.title}
+          style={{ borderColor: 'var(--border-subtle)' }}
+          className="py-3 first:pt-1 last:pb-0 flex items-start gap-3"
+        >
+          <span
+            style={{ backgroundColor: item.color }}
+            className="w-1 h-9 rounded-full shrink-0 mt-0.5"
+          />
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-[13px] font-semibold leading-snug">{item.title}</div>
+            <p style={{ color: 'var(--text-secondary)' }} className="text-[13px] leading-relaxed">
+              {item.body}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
 export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
   onIngestSuccess,
   samples,
@@ -61,7 +252,7 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
     setStatusMessage(`Cloning ${gitUrl.trim()}...`);
     const phaseTimer = window.setTimeout(() => {
       setActivePhase(2);
-      setStatusMessage('Parsing ASTs, call graphs & building inverted index...');
+      setStatusMessage('Parsing ASTs, call graphs, and building inverted index...');
     }, 1500);
     try {
       await ingestGitRepository(gitUrl.trim(), gitBranch.trim() || undefined);
@@ -156,26 +347,24 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
     ? currentLoadedPath.split(/[/\\]/).filter(Boolean).pop()
     : null;
 
+  const modes = [
+    { id: 'git' as const, label: 'GitHub Repo', color: 'var(--sig-graph)', icon: Globe },
+    { id: 'local' as const, label: 'Local Path', color: 'var(--sig-memory)', icon: HardDrive },
+    { id: 'upload' as const, label: 'Upload Archive', color: 'var(--sig-context)', icon: Upload },
+  ];
+
   return (
-    <div className="h-screen w-screen overflow-y-auto nous-dot-grid">
-      <div className="max-w-[1220px] mx-auto px-6 py-8 sm:py-12 space-y-10">
-        {/* Minimal Top Header */}
-        <header className="flex items-center justify-between">
+    <div className="h-[100dvh] w-screen overflow-y-auto nous-dot-grid">
+      <div className="max-w-[1260px] mx-auto px-5 sm:px-8 py-6 sm:py-10 space-y-8 sm:space-y-10">
+        {/* Clean Borderless Top Masthead */}
+        <header className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span
-              style={{
-                background: 'var(--cta-bg)',
-                color: 'var(--cta-text)',
-              }}
-              className="w-8 h-8 rounded-lg flex items-center justify-center font-mono text-sm font-extrabold"
-            >
-              N
-            </span>
-            <div>
-              <div className="text-sm font-semibold tracking-tight leading-none">Nous</div>
-              <div style={{ color: 'var(--text-muted)' }} className="text-[11px] font-mono mt-0.5">
+            <NousMark size={34} />
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-lg font-bold tracking-tight">Nous</span>
+              <span style={{ color: 'var(--text-muted)' }} className="hidden sm:inline text-[13px]">
                 Software Intelligence Platform
-              </div>
+              </span>
             </div>
           </div>
 
@@ -185,447 +374,389 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
               onClick={onToggleTheme}
               style={{
                 backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-primary)',
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-lg border text-[13px] font-medium hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
-              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4" style={{ color: 'var(--sig-context)' }} />
+              ) : (
+                <Moon className="w-4 h-4" style={{ color: 'var(--sig-ai)' }} />
+              )}
+              <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
             </button>
           )}
         </header>
 
-        {/* Asymmetrical 7 / 5 Layout: Primary Ingest Stage LEFT (where the eye starts), Context & Resume RIGHT */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Left 7 Columns: Headline + Tactile 3-Mode Selector + Action Card */}
-          <div className="lg:col-span-7 space-y-6">
-            <div className="space-y-2.5">
+        {/* Asymmetrical 7 / 5 Architectural Stage */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left 7 Cols: Bold Display Headline + Connected Segmented Ingest Workbench */}
+          <div className="lg:col-span-7 space-y-7">
+            <div className="space-y-3">
               <h1
                 style={{ color: 'var(--text-primary)' }}
-                className="text-3xl sm:text-4xl font-bold tracking-tight leading-[1.12]"
+                className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06]"
               >
-                Map any codebase into a living intelligence graph.
+                Map any codebase into living software intelligence.
               </h1>
-              <p style={{ color: 'var(--text-secondary)' }} className="text-sm max-w-xl leading-relaxed">
-                Choose how you want to load your repository — clone from GitHub, point to a local folder, or drop an archive.
+              <p
+                style={{ color: 'var(--text-secondary)' }}
+                className="text-[15px] max-w-[56ch] leading-relaxed"
+              >
+                Clone a GitHub repository, scan a local directory, or drop a source archive to build a full dependency graph, hybrid search index, and AI context workbench.
               </p>
             </div>
 
-            {/* Tactile 3-Mode Selector Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {[
-                {
-                  id: 'git' as const,
-                  title: 'GitHub Repo',
-                  hint: 'Paste any repo URL',
-                  icon: Globe,
-                },
-                {
-                  id: 'local' as const,
-                  title: 'Local Path',
-                  hint: 'Folder or single file',
-                  icon: HardDrive,
-                },
-                {
-                  id: 'upload' as const,
-                  title: 'Upload File / ZIP',
-                  hint: 'Drag & drop archive',
-                  icon: Upload,
-                },
-              ].map((m) => {
-                const Icon = m.icon;
-                const active = selectedMode === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedMode(m.id);
-                      setErrorMsg(null);
-                    }}
-                    style={{
-                      backgroundColor: active ? 'var(--accent-primary-soft)' : 'var(--bg-surface)',
-                      borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                    }}
-                    className="p-3.5 rounded-xl border text-left transition-all cursor-pointer hover:border-[var(--border-strong)] space-y-1.5"
-                  >
-                    <Icon
-                      className="w-4 h-4"
-                      style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)' }}
-                    />
-                    <div className="text-xs font-semibold">{m.title}</div>
-                    <div style={{ color: 'var(--text-muted)' }} className="text-[11px]">
-                      {m.hint}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Focused Input Card */}
+            {/* Unified Architectural Command Surface (No card soup) */}
             <section
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-default)',
               }}
-              className="rounded-xl border p-6 space-y-5"
+              className="rounded-xl border overflow-hidden"
             >
-              {selectedMode === 'git' && (
-                <form onSubmit={handleScanGit} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold" htmlFor="git-url-input">
-                      GitHub / GitLab Repository URL
-                    </label>
-                    <input
-                      id="git-url-input"
-                      type="text"
-                      value={gitUrl}
-                      onChange={(e) => setGitUrl(e.target.value)}
-                      placeholder="https://github.com/owner/repository"
-                      style={{
-                        backgroundColor: 'var(--bg-inset)',
-                        borderColor: 'var(--border-default)',
-                        color: 'var(--text-primary)',
+              {/* Connected Segmented Mode Tabs */}
+              <div
+                role="tablist"
+                aria-label="Repository import method"
+                style={{
+                  backgroundColor: 'var(--bg-shell)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+                className="grid grid-cols-3 border-b"
+              >
+                {modes.map((m) => {
+                  const Icon = m.icon;
+                  const active = selectedMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setSelectedMode(m.id);
+                        setErrorMsg(null);
                       }}
-                      className="w-full px-3.5 py-2.5 rounded-lg border text-sm font-mono focus:outline-none focus:border-[var(--accent-primary)]"
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                    <div className="sm:col-span-6 space-y-1.5">
-                      <label className="block text-xs font-medium" htmlFor="git-branch-input">
-                        Branch <span style={{ color: 'var(--text-muted)' }}>(optional)</span>
-                      </label>
-                      <div className="relative">
-                        <GitBranch
-                          className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2"
-                          style={{ color: 'var(--text-muted)' }}
-                        />
-                        <input
-                          id="git-branch-input"
-                          type="text"
-                          value={gitBranch}
-                          onChange={(e) => setGitBranch(e.target.value)}
-                          placeholder="main"
-                          style={{
-                            backgroundColor: 'var(--bg-inset)',
-                            borderColor: 'var(--border-default)',
-                            color: 'var(--text-primary)',
-                          }}
-                          className="w-full pl-8 pr-3 py-2.5 rounded-lg border text-xs font-mono focus:outline-none focus:border-[var(--accent-primary)]"
-                        />
-                      </div>
-                    </div>
-                    <div className="sm:col-span-6">
-                      <button
-                        type="submit"
-                        disabled={isScanning || !gitUrl.trim()}
-                        style={{
-                          background: 'var(--cta-bg)',
-                          color: 'var(--cta-text)',
-                        }}
-                        className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
-                      >
-                        <span>{isScanning ? 'Cloning & Indexing...' : 'Clone & Analyze'}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              )}
+                      style={{
+                        backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                        color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        borderBottomColor: active ? m.color : 'transparent',
+                      }}
+                      className="min-h-[48px] px-3 sm:px-4 py-3 border-b-2 flex items-center justify-center gap-2 text-[13px] font-semibold transition-colors cursor-pointer hover:text-[var(--text-primary)]"
+                    >
+                      <Icon className="w-4 h-4 shrink-0" style={{ color: m.color }} />
+                      <span className="truncate">{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-              {selectedMode === 'local' && (
-                <form onSubmit={handleScanLocal} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold" htmlFor="local-path-input">
-                      Local Folder or File Path
-                    </label>
-                    <div className="relative">
-                      <FolderOpen
-                        className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
-                        style={{ color: 'var(--text-muted)' }}
-                      />
+              {/* Active Mode Form */}
+              <div className="p-5 sm:p-6 space-y-5">
+                {selectedMode === 'git' && (
+                  <form onSubmit={handleScanGit} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-[13px] font-semibold" htmlFor="git-url-input">
+                        GitHub or GitLab repository URL
+                      </label>
                       <input
-                        id="local-path-input"
+                        id="git-url-input"
                         type="text"
-                        value={localPath}
-                        onChange={(e) => setLocalPath(e.target.value)}
-                        placeholder="D:\Projects\my-service  or  /Users/dev/repo"
+                        value={gitUrl}
+                        onChange={(e) => setGitUrl(e.target.value)}
+                        placeholder="https://github.com/owner/repository"
                         style={{
                           backgroundColor: 'var(--bg-inset)',
                           borderColor: 'var(--border-default)',
                           color: 'var(--text-primary)',
                         }}
-                        className="w-full pl-10 pr-3 py-2.5 rounded-lg border text-sm font-mono focus:outline-none focus:border-[var(--accent-primary)]"
+                        className="w-full px-3.5 py-2.5 rounded-lg border text-base sm:text-sm font-mono focus:border-[var(--sig-graph)]"
                       />
                     </div>
-                  </div>
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={isScanning || !localPath.trim()}
-                      style={{
-                        background: 'var(--cta-bg)',
-                        color: 'var(--cta-text)',
-                      }}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
-                    >
-                      <span>{isScanning ? 'Scanning...' : 'Analyze Path'}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </form>
-              )}
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-6 space-y-1.5">
+                        <label className="block text-[13px] font-medium" htmlFor="git-branch-input">
+                          Branch <span style={{ color: 'var(--text-muted)' }}>(optional)</span>
+                        </label>
+                        <div className="relative">
+                          <GitBranch
+                            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
+                            style={{ color: 'var(--text-muted)' }}
+                          />
+                          <input
+                            id="git-branch-input"
+                            type="text"
+                            value={gitBranch}
+                            onChange={(e) => setGitBranch(e.target.value)}
+                            placeholder="main"
+                            style={{
+                              backgroundColor: 'var(--bg-inset)',
+                              borderColor: 'var(--border-default)',
+                              color: 'var(--text-primary)',
+                            }}
+                            className="w-full pl-9 pr-3 py-2.5 rounded-lg border text-base sm:text-sm font-mono focus:border-[var(--sig-graph)]"
+                          />
+                        </div>
+                      </div>
+                      <div className="sm:col-span-6">
+                        <button
+                          type="submit"
+                          disabled={isScanning || !gitUrl.trim()}
+                          style={{
+                            backgroundColor: 'var(--cta-bg)',
+                            color: 'var(--cta-text)',
+                          }}
+                          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-[13px] font-semibold disabled:opacity-55 hover:brightness-110 transition-colors cursor-pointer"
+                        >
+                          <span>{isScanning ? 'Cloning & Indexing...' : 'Clone & Analyze'}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
 
-              {selectedMode === 'upload' && (
-                <form onSubmit={handleScanUpload} className="space-y-4">
+                {selectedMode === 'local' && (
+                  <form onSubmit={handleScanLocal} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-[13px] font-semibold" htmlFor="local-path-input">
+                        Local folder or source file path
+                      </label>
+                      <div className="relative">
+                        <FolderOpen
+                          className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
+                          style={{ color: 'var(--sig-memory)' }}
+                        />
+                        <input
+                          id="local-path-input"
+                          type="text"
+                          value={localPath}
+                          onChange={(e) => setLocalPath(e.target.value)}
+                          placeholder="D:\Projects\my-service  or  /Users/dev/repo"
+                          style={{
+                            backgroundColor: 'var(--bg-inset)',
+                            borderColor: 'var(--border-default)',
+                            color: 'var(--text-primary)',
+                          }}
+                          className="w-full pl-10 pr-3 py-2.5 rounded-lg border text-base sm:text-sm font-mono focus:border-[var(--sig-memory)]"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={isScanning || !localPath.trim()}
+                        style={{
+                          backgroundColor: 'var(--cta-bg)',
+                          color: 'var(--cta-text)',
+                        }}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-[13px] font-semibold disabled:opacity-55 hover:brightness-110 transition-colors cursor-pointer"
+                      >
+                        <span>{isScanning ? 'Scanning...' : 'Analyze Path'}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {selectedMode === 'upload' && (
+                  <form onSubmit={handleScanUpload} className="space-y-4">
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDragOver(true);
+                      }}
+                      onDragLeave={() => setIsDragOver(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragOver(false);
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) setSelectedFile(file);
+                      }}
+                      onClick={() => fileInputRef.current?.click()}
+                      style={{
+                        backgroundColor: 'var(--bg-inset)',
+                        borderColor: isDragOver ? 'var(--sig-context)' : 'var(--border-default)',
+                      }}
+                      className="p-6 rounded-lg border border-dashed text-left cursor-pointer transition-colors flex items-center gap-4"
+                    >
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        className="hidden"
+                        onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                      />
+                      <div
+                        style={{
+                          backgroundColor: 'var(--sig-context-soft)',
+                          color: 'var(--sig-context)',
+                        }}
+                        className="w-11 h-11 rounded-lg flex items-center justify-center shrink-0"
+                      >
+                        <Upload className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate">
+                          {selectedFile ? selectedFile.name : 'Click or drop a .zip archive or source file'}
+                        </p>
+                        <p style={{ color: 'var(--text-secondary)' }} className="text-[13px] mt-0.5">
+                          Python, TypeScript, JS, Go, Rust, Java, C/C++, C#, PHP, Ruby
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={isScanning || !selectedFile}
+                        style={{
+                          backgroundColor: 'var(--cta-bg)',
+                          color: 'var(--cta-text)',
+                        }}
+                        className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-[13px] font-semibold disabled:opacity-55 hover:brightness-110 transition-colors cursor-pointer"
+                      >
+                        <span>{isScanning ? 'Uploading...' : 'Upload & Analyze'}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {isScanning && (
                   <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setIsDragOver(true);
-                    }}
-                    onDragLeave={() => setIsDragOver(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setIsDragOver(false);
-                      const file = e.dataTransfer.files?.[0];
-                      if (file) setSelectedFile(file);
-                    }}
-                    onClick={() => fileInputRef.current?.click()}
                     style={{
                       backgroundColor: 'var(--bg-inset)',
-                      borderColor: isDragOver ? 'var(--accent-primary)' : 'var(--border-default)',
+                      borderColor: 'var(--border-subtle)',
                     }}
-                    className="p-7 rounded-lg border border-dashed text-left cursor-pointer transition-colors flex items-center gap-4"
+                    className="p-3.5 rounded-lg border space-y-2.5"
                   >
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      className="hidden"
-                      onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                    />
-                    <div
-                      style={{
-                        backgroundColor: 'var(--accent-primary-soft)',
-                        color: 'var(--accent-primary)',
-                      }}
-                      className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
-                    >
-                      <Upload className="w-4 h-4" />
+                    <div className="flex items-center justify-between text-[13px] font-mono">
+                      <span>{statusMessage || 'Indexing repository...'}</span>
+                      <span style={{ color: 'var(--sig-graph)' }}>Step {activePhase}/3</span>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold truncate">
-                        {selectedFile ? selectedFile.name : 'Click or drop a .zip archive or source file'}
-                      </p>
-                      <p style={{ color: 'var(--text-muted)' }} className="text-xs mt-0.5">
-                        Python, TypeScript, JS, Go, Rust, Java, C/C++, C#, PHP, Ruby
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={isScanning || !selectedFile}
-                      style={{
-                        background: 'var(--cta-bg)',
-                        color: 'var(--cta-text)',
-                      }}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
-                    >
-                      <span>{isScanning ? 'Uploading...' : 'Upload & Analyze'}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {isScanning && (
-                <div
-                  style={{
-                    backgroundColor: 'var(--bg-inset)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                  className="p-3.5 rounded-lg border space-y-2.5"
-                >
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <span>{statusMessage || 'Indexing repository...'}</span>
-                    <span style={{ color: 'var(--accent-primary)' }}>Step {activePhase}/3</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {phases.map((label, idx) => {
-                      const done = activePhase > idx + 1;
-                      const current = activePhase === idx + 1;
-                      return (
-                        <div
-                          key={label}
-                          style={{
-                            borderColor:
-                              done || current ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                            color: done || current ? 'var(--text-primary)' : 'var(--text-muted)',
-                          }}
-                          className="flex-1 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-mono"
-                        >
-                          <CheckCircle2
-                            className="w-3 h-3 shrink-0"
+                    <div className="flex items-center gap-2">
+                      {phases.map((label, idx) => {
+                        const done = activePhase > idx + 1;
+                        const current = activePhase === idx + 1;
+                        return (
+                          <div
+                            key={label}
                             style={{
-                              color: done
-                                ? 'var(--status-pass)'
-                                : current
-                                ? 'var(--accent-primary)'
-                                : 'var(--text-muted)',
+                              borderColor:
+                                done
+                                  ? 'var(--sig-memory)'
+                                  : current
+                                  ? 'var(--sig-graph)'
+                                  : 'var(--border-subtle)',
+                              color: done || current ? 'var(--text-primary)' : 'var(--text-muted)',
                             }}
-                          />
-                          <span className="truncate">{label}</span>
-                        </div>
-                      );
-                    })}
+                            className="flex-1 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-mono"
+                          >
+                            <CheckCircle2
+                              className="w-3.5 h-3.5 shrink-0"
+                              style={{
+                                color: done
+                                  ? 'var(--sig-memory)'
+                                  : current
+                                  ? 'var(--sig-graph)'
+                                  : 'var(--text-muted)',
+                              }}
+                            />
+                            <span className="truncate">{label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {errorMsg && (
-                <div
-                  style={{
-                    backgroundColor: 'var(--status-block-bg)',
-                    borderColor: 'var(--status-block)',
-                    color: 'var(--status-block)',
-                  }}
-                  className="p-3.5 rounded-lg border flex items-start gap-2.5 text-xs"
-                >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span className="leading-relaxed">{errorMsg}</span>
-                </div>
-              )}
-
-              {samples.length > 0 && (
-                <div
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                  className="pt-4 border-t flex flex-wrap items-center justify-between gap-2"
-                >
-                  <span style={{ color: 'var(--text-muted)' }} className="text-xs">
-                    Quick demo repositories:
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    {samples.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        disabled={isScanning}
-                        onClick={() => handleLoadSample(s.id)}
-                        style={{
-                          backgroundColor: 'var(--bg-inset)',
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-secondary)',
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-mono hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                      >
-                        <Play className="w-3 h-3" style={{ color: 'var(--accent-primary)' }} />
-                        {s.name}
-                      </button>
-                    ))}
+                {errorMsg && (
+                  <div
+                    style={{
+                      backgroundColor: 'var(--status-block-bg)',
+                      borderColor: 'var(--status-block)',
+                      color: 'var(--status-block)',
+                    }}
+                    className="p-3.5 rounded-lg border flex items-start gap-2.5 text-[13px]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">{errorMsg}</span>
                   </div>
-                </div>
-              )}
+                )}
+
+                {samples.length > 0 && (
+                  <div
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                    className="pt-4 border-t flex flex-wrap items-center justify-between gap-2.5"
+                  >
+                    <span style={{ color: 'var(--text-secondary)' }} className="text-[13px]">
+                      Try a sample repository
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {samples.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          disabled={isScanning}
+                          onClick={() => handleLoadSample(s.id)}
+                          style={{
+                            backgroundColor: 'var(--bg-inset)',
+                            borderColor: 'var(--border-default)',
+                            color: 'var(--text-primary)',
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono hover:border-[var(--sig-memory)] transition-colors cursor-pointer"
+                        >
+                          <Play className="w-3 h-3" style={{ color: 'var(--sig-memory)' }} />
+                          {s.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </section>
           </div>
 
-          {/* Right 5 Columns: Active Session Card + Quiet Editorial Index */}
-          <div className="lg:col-span-5 space-y-6 lg:pt-8">
+          {/* Right 5 Cols: Active Session Resume + Bespoke Pipeline Schematic */}
+          <div className="lg:col-span-5 space-y-5">
             {currentLoadedPath && onResumeSession && (
               <div
                 style={{
                   backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--accent-primary)',
+                  borderColor: 'var(--border-default)',
+                  borderLeftColor: 'var(--sig-memory)',
                 }}
-                className="p-5 rounded-xl border space-y-3"
+                className="p-5 rounded-xl border border-l-4 space-y-3"
               >
-                <div className="flex items-center justify-between">
-                  <span
-                    style={{ color: 'var(--accent-live)' }}
-                    className="text-[11px] font-mono uppercase tracking-wider"
-                  >
-                    ● Loaded & Ready
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold truncate">{loadedRepoName}</span>
+                  <span style={{ color: 'var(--sig-memory)' }} className="text-xs font-mono font-semibold shrink-0">
+                    Loaded
                   </span>
                 </div>
-                <div>
-                  <div className="text-base font-semibold">{loadedRepoName}</div>
-                  <div
-                    style={{ color: 'var(--text-muted)' }}
-                    className="text-xs font-mono truncate mt-0.5"
-                  >
-                    {currentLoadedPath}
-                  </div>
+                <div
+                  style={{ color: 'var(--text-secondary)' }}
+                  className="text-xs font-mono truncate"
+                >
+                  {currentLoadedPath}
                 </div>
                 <button
                   type="button"
                   onClick={onResumeSession}
                   style={{
-                    backgroundColor: 'var(--accent-primary-soft)',
-                    borderColor: 'color-mix(in srgb, var(--accent-primary) 45%, transparent)',
-                    color: 'var(--accent-primary)',
+                    backgroundColor: 'var(--sig-memory-soft)',
+                    borderColor: 'var(--sig-memory)',
+                    color: 'var(--sig-memory)',
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg border text-xs font-semibold cursor-pointer hover:brightness-110 transition"
+                  className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg border text-[13px] font-semibold cursor-pointer hover:brightness-110 transition-colors"
                 >
-                  Open {loadedRepoName} Workbench <ArrowRight className="w-3.5 h-3.5" />
+                  Resume {loadedRepoName} workbench <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             )}
 
-            <div
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-              }}
-              className="rounded-xl border p-5 space-y-4"
-            >
-              <div
-                style={{ color: 'var(--text-muted)' }}
-                className="text-[11px] font-mono uppercase tracking-wider"
-              >
-                What Nous Builds Automatically
-              </div>
-              <ol
-                style={{ borderColor: 'var(--border-subtle)' }}
-                className="divide-y"
-              >
-                {[
-                  {
-                    num: '01',
-                    title: 'Interactive Architecture Graph',
-                    body: 'Explore file dependencies, call graphs, blast radius, and ripple cascades across the full viewport.',
-                  },
-                  {
-                    num: '02',
-                    title: 'Hybrid mmap + HNSW Search & Q&A',
-                    body: 'Instant BM25 + semantic vector + graph-proximity search, Code DSL, and cited multi-step answers.',
-                  },
-                  {
-                    num: '03',
-                    title: 'AI Context Compiler & Native MCP',
-                    body: 'Package minimal token-budgeted context and expose 7 live MCP tools to Claude Code, Cursor, and Copilot.',
-                  },
-                ].map((item) => (
-                  <li
-                    key={item.num}
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                    className="py-3.5 first:pt-0 last:pb-0 flex items-baseline gap-3.5"
-                  >
-                    <span
-                      style={{ color: 'var(--accent-primary)' }}
-                      className="text-xs font-mono font-semibold shrink-0"
-                    >
-                      {item.num}
-                    </span>
-                    <div className="space-y-0.5">
-                      <div className="text-xs font-semibold">{item.title}</div>
-                      <p style={{ color: 'var(--text-secondary)' }} className="text-xs leading-relaxed">
-                        {item.body}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            <ArchitectureSchematic />
           </div>
         </div>
       </div>

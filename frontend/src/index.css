@@ -1,9 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
 @import "tailwindcss";
 
 /* ==========================================================================
-   Nous — High-Contrast Midnight Blue & Pure White Design System
-   Dark Theme (Primary / Default) + Crisp Blue-White Light Theme (Secondary)
+   Nous — Carbon Ink & Signal Atlas Design System (DESIGN.md v2.0)
+   Warm Carbon-Obsidian Dark (Primary) + Alabaster Paper Light (Secondary)
+   Multi-chromatic 6-signal domain palette · Zero gradients
    ========================================================================== */
 
 :root,
@@ -11,101 +12,129 @@
   color-scheme: dark;
   accent-color: #3b82f6;
 
-  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Space Grotesk', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Crisp obsidian-black to midnight-slate surface hierarchy */
-  --bg-canvas:        #05070e;
-  --bg-shell:         #080c16;
-  --bg-surface:       #0e1424;
-  --bg-surface-hover: #151e34;
-  --bg-inset:         #070b14;
-  --bg-dock:          rgba(10, 15, 28, 0.92);
+  /* Carbon Ink neutral surfaces (non-monochrome base so chromatic signals pop) */
+  --bg-canvas:        #0b0d12;
+  --bg-shell:         #10131a;
+  --bg-surface:       #161a23;
+  --bg-surface-hover: #1e2330;
+  --bg-inset:         #0e1017;
+  --bg-dock:          rgba(16, 19, 26, 0.92);
 
-  /* Crisp neutral-white hairlines + vivid cobalt focus border */
-  --border-subtle:    rgba(226, 232, 240, 0.10);
-  --border-default:   rgba(226, 232, 240, 0.19);
+  /* Crisp neutral hairlines */
+  --border-subtle:    rgba(255, 255, 255, 0.08);
+  --border-default:   rgba(255, 255, 255, 0.15);
   --border-strong:    #60a5fa;
 
-  /* Pure crisp white + clean neutral cool-white typography (no blue-tinted wash) */
-  --text-primary:     #ffffff;
-  --text-secondary:   #cbd5e1;
-  --text-muted:       #8896ab;
+  /* High-contrast off-white text hierarchy */
+  --text-primary:     #f4f5f7;
+  --text-secondary:   #a3adbf;
+  --text-muted:       #7b8599;
   --text-inverse:     #ffffff;
 
-  /* Vivid Electric Sapphire Blue reserved strictly for focus, active states & CTAs */
+  /* Primary Interactive Accent (Cobalt) */
   --accent-primary:       #60a5fa;
   --accent-primary-hover: #93c5fd;
-  --accent-primary-soft:  rgba(59, 130, 246, 0.16);
+  --accent-primary-soft:  rgba(59, 130, 246, 0.15);
   --cta-bg:               #2563eb;
+  --cta-bg-hover:         #3b82f6;
   --cta-text:             #ffffff;
+
+  /* Multi-Chromatic Domain Signal Palette */
+  --sig-graph:        #60a5fa;
+  --sig-graph-soft:   rgba(59, 130, 246, 0.14);
+  --sig-memory:       #34d399;
+  --sig-memory-soft:  rgba(16, 185, 129, 0.14);
+  --sig-context:      #fbbf24;
+  --sig-context-soft: rgba(245, 158, 11, 0.14);
+  --sig-security:     #fb7185;
+  --sig-security-soft:rgba(244, 63, 94, 0.15);
+  --sig-ai:           #a78bfa;
+  --sig-ai-soft:      rgba(139, 92, 246, 0.15);
+  --sig-data:         #22d3ee;
+  --sig-data-soft:    rgba(6, 182, 212, 0.14);
+
+  /* Live & Semantic Status */
   --accent-live:          #34d399;
-  --accent-live-soft:     rgba(52, 211, 153, 0.15);
+  --accent-live-soft:     rgba(16, 185, 129, 0.14);
+  --status-pass:          #34d399;
+  --status-pass-bg:       rgba(16, 185, 129, 0.14);
+  --status-warn:          #fbbf24;
+  --status-warn-bg:       rgba(245, 158, 11, 0.15);
+  --status-block:         #fb7185;
+  --status-block-bg:      rgba(244, 63, 94, 0.16);
+  --status-info:          #60a5fa;
+  --status-info-bg:       rgba(59, 130, 246, 0.15);
 
-  /* Crisp Semantic Status */
-  --status-pass:      #4ade80;
-  --status-pass-bg:   rgba(34, 197, 94, 0.15);
-  --status-warn:      #fbbf24;
-  --status-warn-bg:   rgba(245, 158, 11, 0.16);
-  --status-block:     #fb7185;
-  --status-block-bg:  rgba(244, 63, 94, 0.18);
-  --status-info:      #93c5fd;
-  --status-info-bg:   rgba(59, 130, 246, 0.16);
-
-  --dot-grid-color:   rgba(226, 232, 240, 0.08);
-  --horizon-glow:     rgba(37, 99, 235, 0.11);
-  --scrollbar-thumb:  #29354d;
-  --scrollbar-track:  #070b14;
-  --backdrop-color:   rgba(3, 5, 11, 0.80);
+  --dot-grid-color:   rgba(255, 255, 255, 0.06);
+  --scrollbar-thumb:  #2c3345;
+  --scrollbar-track:  #0e1017;
+  --backdrop-color:   rgba(7, 9, 13, 0.78);
 }
 
 [data-theme="light"] {
   color-scheme: light;
   accent-color: #1d4ed8;
 
-  /* Crisp white & royal-blue light surfaces */
-  --bg-canvas:        #f1f5fb;
-  --bg-shell:         #e6eef9;
+  /* Architectural Alabaster Paper surfaces */
+  --bg-canvas:        #f5f6f8;
+  --bg-shell:         #eceff4;
   --bg-surface:       #ffffff;
-  --bg-surface-hover: #edf4ff;
-  --bg-inset:         #f4f8fe;
+  --bg-surface-hover: #f1f4f9;
+  --bg-inset:         #f3f5f8;
   --bg-dock:          rgba(255, 255, 255, 0.94);
 
-  /* High-contrast cobalt-slate borders */
-  --border-subtle:    #c7d9f2;
-  --border-default:   #9dbce8;
+  /* Crisp stone hairlines */
+  --border-subtle:    #dfe4ec;
+  --border-default:   #c9d1de;
   --border-strong:    #1d4ed8;
 
-  /* High-contrast navy-ink text */
-  --text-primary:     #051129;
-  --text-secondary:   #1e3a5f;
-  --text-muted:       #3b5984;
+  /* Deep charcoal ink text (never pure #000 on #fff) */
+  --text-primary:     #111827;
+  --text-secondary:   #4b5563;
+  --text-muted:       #64748b;
   --text-inverse:     #ffffff;
 
-  /* Royal Blue + Emerald Live */
+  /* Primary Interactive Accent (Cobalt) */
   --accent-primary:       #1d4ed8;
   --accent-primary-hover: #1e40af;
-  --accent-primary-soft:  rgba(29, 78, 216, 0.12);
+  --accent-primary-soft:  rgba(29, 78, 216, 0.10);
   --cta-bg:               #1d4ed8;
+  --cta-bg-hover:         #1e40af;
   --cta-text:             #ffffff;
+
+  /* Multi-Chromatic Domain Signal Palette (WCAG AA >= 4.5:1 on white) */
+  --sig-graph:        #1d4ed8;
+  --sig-graph-soft:   rgba(29, 78, 216, 0.10);
+  --sig-memory:       #047857;
+  --sig-memory-soft:  rgba(4, 120, 87, 0.10);
+  --sig-context:      #b45309;
+  --sig-context-soft: rgba(180, 83, 9, 0.10);
+  --sig-security:     #be123c;
+  --sig-security-soft:rgba(190, 18, 60, 0.10);
+  --sig-ai:           #6d28d9;
+  --sig-ai-soft:      rgba(109, 40, 217, 0.10);
+  --sig-data:         #0e7490;
+  --sig-data-soft:    rgba(14, 116, 144, 0.10);
+
+  /* Live & Semantic Status */
   --accent-live:          #047857;
-  --accent-live-soft:     rgba(4, 120, 87, 0.12);
+  --accent-live-soft:     rgba(4, 120, 87, 0.10);
+  --status-pass:          #047857;
+  --status-pass-bg:       rgba(4, 120, 87, 0.10);
+  --status-warn:          #b45309;
+  --status-warn-bg:       rgba(180, 83, 9, 0.10);
+  --status-block:         #be123c;
+  --status-block-bg:      rgba(190, 18, 60, 0.10);
+  --status-info:          #1d4ed8;
+  --status-info-bg:       rgba(29, 78, 216, 0.10);
 
-  /* Semantic Status */
-  --status-pass:      #047857;
-  --status-pass-bg:   rgba(4, 120, 87, 0.12);
-  --status-warn:      #b45309;
-  --status-warn-bg:   rgba(180, 83, 9, 0.12);
-  --status-block:     #be123c;
-  --status-block-bg:  rgba(190, 18, 60, 0.12);
-  --status-info:      #1d4ed8;
-  --status-info-bg:   rgba(29, 78, 216, 0.12);
-
-  --dot-grid-color:   rgba(29, 78, 216, 0.10);
-  --horizon-glow:     rgba(37, 99, 235, 0.08);
-  --scrollbar-thumb:  #93b4e4;
-  --scrollbar-track:  #e6eef9;
-  --backdrop-color:   rgba(5, 17, 41, 0.45);
+  --dot-grid-color:   rgba(17, 24, 39, 0.08);
+  --scrollbar-thumb:  #b8c2d1;
+  --scrollbar-track:  #eceff4;
+  --backdrop-color:   rgba(17, 24, 39, 0.42);
 }
 
 ::selection {
@@ -127,7 +156,7 @@ body {
 
 #root {
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   background-color: var(--bg-canvas);
@@ -141,9 +170,19 @@ kbd,
   font-family: var(--font-mono);
 }
 
-/* Clean flat architectural canvas (zero gradients) */
+/* Crisp flat architectural canvas (zero gradients) */
 .nous-dot-grid {
   background-color: var(--bg-canvas);
+}
+
+/* Accessible focus-visible ring across all interactive elements */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 
 /* Native accessible modal dialog styling */
@@ -154,7 +193,7 @@ dialog.nous-modal {
   background: var(--bg-surface);
   color: var(--text-primary);
   max-width: min(92vw, 72rem);
-  max-height: 90vh;
+  max-height: 90dvh;
   margin: auto;
   overflow: visible;
 }
@@ -181,7 +220,7 @@ dialog.nous-modal::backdrop {
   background-color: var(--accent-primary) !important;
   border: 2px solid var(--bg-canvas) !important;
   border-radius: 50% !important;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .handle-dot:hover {
@@ -192,7 +231,7 @@ dialog.nous-modal::backdrop {
 .nous-rf-controls {
   background-color: var(--bg-surface) !important;
   border: 1px solid var(--border-default) !important;
-  border-radius: 0.5rem !important;
+  border-radius: 0.625rem !important;
   overflow: hidden;
   box-shadow: none !important;
 }
@@ -226,4 +265,24 @@ dialog.nous-modal::backdrop {
 ::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
   border-radius: 4px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

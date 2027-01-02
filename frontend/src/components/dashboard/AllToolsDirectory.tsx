@@ -58,6 +58,17 @@ interface ToolCardItem {
   icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
 }
 
+const CATEGORY_COLORS: Record<CategoryKey, { color: string; soft: string }> = {
+  all: { color: 'var(--sig-graph)', soft: 'var(--sig-graph-soft)' },
+  graph: { color: 'var(--sig-graph)', soft: 'var(--sig-graph-soft)' },
+  ai: { color: 'var(--sig-ai)', soft: 'var(--sig-ai-soft)' },
+  drift: { color: 'var(--sig-graph)', soft: 'var(--sig-graph-soft)' },
+  history: { color: 'var(--sig-context)', soft: 'var(--sig-context-soft)' },
+  quality: { color: 'var(--sig-memory)', soft: 'var(--sig-memory-soft)' },
+  security_data: { color: 'var(--sig-security)', soft: 'var(--sig-security-soft)' },
+  pr_docs: { color: 'var(--sig-data)', soft: 'var(--sig-data-soft)' },
+};
+
 const CATEGORIES: Array<{ id: CategoryKey; label: string }> = [
   { id: 'all', label: 'All Tools' },
   { id: 'graph', label: 'Graph Lenses' },
@@ -97,7 +108,7 @@ const TOOLS_CATALOG: ToolCardItem[] = [
   { id: 'timeline', category: 'history', name: 'Commit Timeline Replay', desc: 'Chronological replay of repository milestones and file growth.', tag: 'Timeline', icon: Clock },
 
   // Quality & Debt
-  { id: 'executive_report', category: 'quality', name: 'Executive Audit Report', desc: 'Comprehensive A–F scorecard across maintainability & modularity.', tag: 'Scorecard', icon: FileCheck2 },
+  { id: 'executive_report', category: 'quality', name: 'Executive Audit Report', desc: 'Comprehensive A-F scorecard across maintainability & modularity.', tag: 'Scorecard', icon: FileCheck2 },
   { id: 'tech_debt', category: 'quality', name: '8D Tech Debt Matrix', desc: 'Breaks down technical debt across complexity, coupling & churn.', tag: 'Debt', icon: Scale },
   { id: 'dead_code', category: 'quality', name: 'Dead Code Sweeper', desc: 'Finds unreferenced functions, orphaned classes & dead exports.', tag: 'Cleanup', icon: Trash2 },
   { id: 'clones', category: 'quality', name: 'AST Code Clone Detector', desc: 'Finds exact and near-miss duplicated logic across files.', tag: 'Clones', icon: Files },
@@ -141,59 +152,63 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
 
   return (
     <div className="flex-1 min-w-0 min-h-0 overflow-y-auto nous-dot-grid">
-      <div className="max-w-[1380px] mx-auto px-6 pt-6 pb-28 space-y-6">
-        {/* Asymmetrical 4 / 8 Header */}
+      <div className="max-w-[1380px] mx-auto px-5 sm:px-6 pt-6 pb-28 space-y-6">
+        {/* Clean Asymmetrical Header (No ALL CAPS eyebrow kicker) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
-          <div className="lg:col-span-5 space-y-1">
-            <div
-              style={{ color: 'var(--accent-primary)' }}
-              className="text-xs font-mono font-semibold uppercase tracking-wider"
-            >
-              Complete Intelligence Suite ({TOOLS_CATALOG.length} Tools)
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight">All Nous Tools & Lenses</h1>
-            <p style={{ color: 'var(--text-secondary)' }} className="text-xs">
-              Every graph lens, simulator, security scanner, forensic tool, and report in one place.
+          <div className="lg:col-span-6 space-y-1">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              All Nous Tools &amp; Lenses
+            </h1>
+            <p style={{ color: 'var(--text-secondary)' }} className="text-[13px]">
+              {TOOLS_CATALOG.length} specialized analyzers, graph lenses, simulators, and audit tools.
             </p>
           </div>
 
-          <div className="lg:col-span-7 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-end">
-            <div className="relative flex-1 max-w-md">
+          <div className="lg:col-span-6 flex items-center lg:justify-end">
+            <div className="relative w-full max-w-md">
               <Search
                 className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
-                style={{ color: 'var(--accent-primary)' }}
+                style={{ color: 'var(--sig-graph)' }}
               />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter tools (e.g. ripple, drift, security, clones, erd)..."
+                placeholder="Filter tools (ripple, drift, security, clones, erd)..."
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-default)',
                   color: 'var(--text-primary)',
                 }}
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border text-xs focus:outline-none focus:border-[var(--border-strong)]"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border text-[13px] focus:border-[var(--border-strong)]"
               />
             </div>
           </div>
         </div>
 
-        {/* Category Filter Pills */}
-        <div className="flex flex-wrap gap-2">
+        {/* Connected Category Tab Bar */}
+        <div
+          role="tablist"
+          aria-label="Tool categories"
+          style={{ borderColor: 'var(--border-subtle)' }}
+          className="flex flex-wrap gap-2 pb-1 border-b"
+        >
           {CATEGORIES.map((cat) => {
             const active = activeCategory === cat.id;
+            const palette = CATEGORY_COLORS[cat.id];
             return (
               <button
                 key={cat.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setActiveCategory(cat.id)}
                 style={{
-                  background: active ? 'var(--cta-bg)' : 'var(--bg-surface)',
-                  borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
+                  backgroundColor: active ? palette.soft : 'transparent',
+                  borderColor: active ? palette.color : 'transparent',
+                  color: active ? palette.color : 'var(--text-secondary)',
                 }}
-                className="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                className="px-3.5 py-2 rounded-lg border text-[13px] font-semibold transition-colors cursor-pointer hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
               >
                 {cat.label}
               </button>
@@ -201,10 +216,11 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
           })}
         </div>
 
-        {/* High-Contrast Tool Cards */}
+        {/* Multi-Chromatic Domain Directory Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {visibleTools.map((tool) => {
             const Icon = tool.icon;
+            const palette = CATEGORY_COLORS[tool.category];
             return (
               <button
                 key={tool.id}
@@ -212,14 +228,15 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
                 onClick={() => onOpenTool(tool.id)}
                 style={{
                   backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
+                  borderColor: 'var(--border-default)',
+                  borderLeftColor: palette.color,
                 }}
-                className="p-4 rounded-xl border text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-all cursor-pointer flex items-start gap-3.5"
+                className="p-4 rounded-xl border border-l-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer flex items-start gap-3.5"
               >
                 <div
                   style={{
-                    backgroundColor: 'var(--accent-primary-soft)',
-                    color: 'var(--accent-primary)',
+                    backgroundColor: palette.soft,
+                    color: palette.color,
                   }}
                   className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
                 >
@@ -229,19 +246,15 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold truncate">{tool.name}</span>
                     <span
-                      style={{
-                        backgroundColor: 'var(--bg-inset)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--accent-primary)',
-                      }}
-                      className="px-2 py-0.5 rounded border text-[10px] font-mono shrink-0"
+                      style={{ color: palette.color }}
+                      className="text-[11px] font-mono font-medium shrink-0"
                     >
                       {tool.tag}
                     </span>
                   </div>
                   <p
                     style={{ color: 'var(--text-secondary)' }}
-                    className="text-xs leading-relaxed line-clamp-2"
+                    className="text-[13px] leading-snug line-clamp-2"
                   >
                     {tool.desc}
                   </p>
