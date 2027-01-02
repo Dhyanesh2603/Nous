@@ -5,111 +5,28 @@ import {
   FileCode,
   AlertTriangle,
   Code2,
-  Boxes,
 } from 'lucide-react';
 import type { GraphNodeData } from '../../types';
 
 // Custom Module Node
 export const ModuleNode: React.FC<NodeProps> = memo(({ data, selected }) => {
   const d = data as unknown as GraphNodeData;
-  const instability = d.instability ?? 0;
-
-  const instabilityStyle: React.CSSProperties =
-    instability > 0.7
-      ? { color: 'var(--status-block)', backgroundColor: 'var(--status-block-bg)', borderColor: 'var(--status-block)' }
-      : instability > 0.3
-      ? { color: 'var(--status-warn)', backgroundColor: 'var(--status-warn-bg)', borderColor: 'var(--status-warn)' }
-      : { color: 'var(--status-pass)', backgroundColor: 'var(--status-pass-bg)', borderColor: 'var(--status-pass)' };
-
+  const name = d.name ?? d.label;
   return (
     <div
-      className="module-node group relative rounded-xl border p-4 transition-all duration-200"
-      style={{
-        minWidth: 260,
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: selected ? 'var(--accent-primary)' : 'var(--border-default)',
-        color: 'var(--text-primary)',
-        boxShadow: selected ? '0 0 0 2px var(--accent-primary-soft)' : undefined,
-      }}
+      className="module-node relative flex h-16 w-60 flex-col justify-center gap-0.5 rounded-lg border bg-[var(--bg-surface)] px-3 text-[var(--text-primary)]"
+      style={{ borderColor: selected ? 'var(--accent-primary)' : 'var(--border-default)' }}
+      title={name}
     >
       <Handle id="target-top" type="target" position={Position.Top} className="handle-dot" />
       <Handle id="source-bottom" type="source" position={Position.Bottom} className="handle-dot" />
       <Handle id="target-left" type="target" position={Position.Left} className="handle-dot" />
       <Handle id="source-right" type="source" position={Position.Right} className="handle-dot" />
-
-      <div
-        style={{ borderColor: 'var(--border-subtle)' }}
-        className="flex items-center justify-between gap-2 pb-2 border-b"
-      >
-        <div className="flex items-center gap-2 truncate">
-          <div
-            style={{
-              backgroundColor: 'var(--accent-primary-soft)',
-              color: 'var(--accent-primary)',
-            }}
-            className="p-1.5 rounded-lg"
-          >
-            <Boxes className="w-4 h-4" />
-          </div>
-          <div className="truncate">
-            <h4 className="text-sm font-semibold truncate tracking-tight">{d.name}</h4>
-            <span
-              style={{ color: 'var(--accent-primary)' }}
-              className="text-[10px] uppercase font-mono tracking-wider"
-            >
-              Architectural Module
-            </span>
-          </div>
-        </div>
-        <span
-          style={instabilityStyle}
-          className="px-2 py-0.5 rounded text-[10px] font-mono border"
-        >
-          I: {instability}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2 my-3 text-center">
-        {[
-          { label: 'Files', val: d.fileCount || 0 },
-          { label: 'Symbols', val: d.symbolCount || 0, accent: true },
-          { label: 'LOC', val: d.lineCount || 0 },
-        ].map((m) => (
-          <div
-            key={m.label}
-            style={{
-              backgroundColor: 'var(--bg-inset)',
-              borderColor: 'var(--border-subtle)',
-            }}
-            className="rounded-lg p-1.5 border"
-          >
-            <div style={{ color: 'var(--text-muted)' }} className="text-[10px]">
-              {m.label}
-            </div>
-            <div
-              style={{ color: m.accent ? 'var(--accent-primary)' : 'var(--text-primary)' }}
-              className="text-xs font-mono font-bold"
-            >
-              {m.val}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div
-        style={{
-          borderColor: 'var(--border-subtle)',
-          color: 'var(--text-secondary)',
-        }}
-        className="flex items-center justify-between text-[11px] pt-1 border-t font-mono"
-      >
-        <span title="Afferent Coupling">
-          Ca: <b style={{ color: 'var(--status-pass)' }}>{d.afferentCoupling ?? 0}</b>
-        </span>
-        <span title="Efferent Coupling">
-          Ce: <b style={{ color: 'var(--status-warn)' }}>{d.efferentCoupling ?? 0}</b>
-        </span>
-      </div>
+      <h4 className="nous-module-label truncate text-xl font-semibold leading-tight">
+        <span className="nous-module-name">{name}</span>
+        <span className="nous-module-short-name">{name?.split('/').pop()}</span>
+      </h4>
+      <p className="nous-module-count text-sm text-[var(--text-secondary)]">{d.fileCount ?? 0} files</p>
     </div>
   );
 });

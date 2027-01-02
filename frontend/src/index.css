@@ -296,3 +296,25 @@ dialog.nous-modal::backdrop {
     filter: brightness(1.08);
   }
 }
+
+.nous-graph-overview .nous-edge-label {
+  display: none;
+}
+
+.nous-graph-overview .react-flow__edge:not(.animated) {
+  opacity: 0.4;
+}
+
+.nous-module-short-name,
+.nous-graph-overview :is(.nous-module-name, .nous-module-count) {
+  display: none;
+}
+
+.nous-graph-overview .nous-module-short-name {
+  display: inline;
+}
+
+.nous-graph-overview .nous-module-label {
+  font-size: clamp(1.25rem, calc(12px / var(--nous-graph-zoom, 1)), 3rem);
+  line-height: 1.1;
+}

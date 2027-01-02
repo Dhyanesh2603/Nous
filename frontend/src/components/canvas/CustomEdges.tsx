@@ -51,7 +51,7 @@ export const CustomEdge: React.FC<EdgeProps> = ({
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
               pointerEvents: 'all',
             }}
-            className="nodrag nopan px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-950/90 text-slate-400 border border-slate-800 backdrop-blur-sm truncate max-w-[140px]"
+            className="nous-edge-label nodrag nopan px-1.5 py-0.5 rounded text-[9px] font-mono bg-[var(--bg-inset)] text-[var(--text-secondary)] border border-[var(--border-subtle)] backdrop-blur-sm truncate max-w-[140px]"
           >
             {label}
           </div>
