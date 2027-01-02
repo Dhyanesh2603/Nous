@@ -1,5 +1,7 @@
+import json
 import os
 import re
+import tomllib
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 from pydantic import BaseModel, Field
@@ -27,9 +29,84 @@ class BackendLayerMap(BaseModel):
 
 class FrameworkOverviewReport(BaseModel):
     detected_frameworks: List[str] = Field(default_factory=list)
+    framework_evidence: Dict[str, List[str]] = Field(default_factory=dict)
     frontend_components: List[ComponentInfo] = Field(default_factory=list)
     backend_layers: BackendLayerMap = Field(default_factory=BackendLayerMap)
     routes_map: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+_JS_EXTENSIONS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte"}
+_JS_FRAMEWORKS = {
+    "react": "React",
+    "react-dom": "React",
+    "vue": "Vue",
+    "svelte": "Svelte",
+    "@angular/core": "Angular",
+    "next": "Next.js",
+    "express": "Express (Node.js)",
+    "@nestjs/core": "NestJS (Node.js)",
+    "@nestjs/common": "NestJS (Node.js)",
+}
+_PYTHON_FRAMEWORKS = {
+    "fastapi": "FastAPI (Python)",
+    "flask": "Flask (Python)",
+    "django": "Django (Python)",
+}
+_RUST_FRAMEWORKS = {
+    "actix_web": "Actix (Rust)",
+    "axum": "Axum (Rust)",
+    "rocket": "Rocket (Rust)",
+}
+
+
+def _imported_framework(ext: str, source: str) -> Optional[str]:
+    if ext in _JS_EXTENSIONS:
+        package = "/".join(source.split("/")[:2]) if source.startswith("@") else source.split("/")[0]
+        return _JS_FRAMEWORKS.get(package)
+    if ext in {".py", ".pyi"}:
+        return _PYTHON_FRAMEWORKS.get(source.split(".")[0])
+    if ext == ".rs":
+        return _RUST_FRAMEWORKS.get(source.split("::")[0])
+    if ext == ".go":
+        if source == "github.com/gin-gonic/gin" or source.startswith("github.com/gin-gonic/gin/"):
+            return "Gin (Go)"
+        if source == "github.com/gofiber/fiber" or source.startswith("github.com/gofiber/fiber/"):
+            return "Fiber (Go)"
+    if ext == ".java" and source.startswith("org.springframework.boot."):
+        return "Spring Boot (Java)"
+    return None
+
+
+def _manifest_frameworks(path: Path) -> set[str]:
+    try:
+        if path.stat().st_size > 1_000_000:
+            return set()
+        data = path.read_text(encoding="utf-8-sig")
+        if path.name == "package.json":
+            package = json.loads(data)
+            if not isinstance(package, dict):
+                return set()
+            names = set()
+            for section in ("dependencies", "devDependencies", "peerDependencies"):
+                dependencies = package.get(section)
+                if isinstance(dependencies, dict):
+                    names.update(dependencies)
+            return {_JS_FRAMEWORKS[name] for name in names if name in _JS_FRAMEWORKS}
+        if path.name == "pyproject.toml":
+            project = tomllib.loads(data).get("project") or {}
+            requirements = project.get("dependencies", []) if isinstance(project, dict) else []
+        else:
+            requirements = data.splitlines()
+        if not isinstance(requirements, list):
+            return set()
+        names = {
+            entry[0].lower()
+            for requirement in requirements
+            if isinstance(requirement, str) and (entry := re.match(r"^[a-zA-Z0-9_-]+", requirement.strip()))
+        }
+        return {_PYTHON_FRAMEWORKS[name] for name in names if name in _PYTHON_FRAMEWORKS}
+    except (OSError, ValueError):
+        return set()
 
 
 class FrameworkAnalyzer:
@@ -38,7 +115,8 @@ class FrameworkAnalyzer:
         self.file_asts = file_asts or {}
 
     def analyze(self) -> FrameworkOverviewReport:
-        frameworks = set()
+        imports: dict[str, set[str]] = {}
+        manifests: dict[str, set[str]] = {}
         components: List[ComponentInfo] = []
         controllers = []
         services = []
@@ -49,63 +127,35 @@ class FrameworkAnalyzer:
         if not os.path.exists(self.root_dir):
             return FrameworkOverviewReport()
 
+        root = Path(self.root_dir).resolve()
+        manifest_dirs = {root}
         for file_path, ast in self.file_asts.items():
-            rel_path = ast.relative_path.replace("\\", "/")
+            rel_path = ast.relative_path.replace('\\', "/")
             content = ast.raw_content or ""
             ext = Path(file_path).suffix.lower()
-            
-            # 1. Detect Frontend Frameworks & Components
+            sources = {item.source_module for item in ast.imports if not item.is_relative}
+            if ext == ".java":
+                sources.update(re.findall(r"^\s*import\s+(?:static\s+)?([\w.]+)", content, re.MULTILINE))
+            file_frameworks = {
+                framework for source in sources if (framework := _imported_framework(ext, source))
+            }
+
             if ext == ".vue":
-                frameworks.add("Vue")
+                file_frameworks.add("Vue")
                 self._extract_vue_components(file_path, rel_path, content, ast, components)
-
             if ext == ".svelte":
-                frameworks.add("Svelte")
+                file_frameworks.add("Svelte")
                 self._extract_svelte_components(file_path, rel_path, content, ast, components)
-
-            if (
-                ext in (".tsx", ".jsx")
-                or "React" in content
-                or "useState" in content
-                or "useEffect" in content
-                or "from 'react'" in content
-                or 'from "react"' in content
-            ):
-                frameworks.add("React")
+            if ext in {".tsx", ".jsx"} or ("React" in file_frameworks and ext in _JS_EXTENSIONS):
                 self._extract_react_components(file_path, rel_path, content, ast, components)
 
-            if "angular" in content or "@Component(" in content or "@Injectable(" in content:
-                frameworks.add("Angular")
+            for framework in file_frameworks:
+                imports.setdefault(framework, set()).add(rel_path)
 
-            rel_lower = rel_path.lower()
-            if (
-                "next/" in content
-                or os.path.basename(rel_lower).startswith("next.config.")
-                or (ext in (".tsx", ".jsx", ".ts", ".js") and ("/pages/" in f"/{rel_lower}" or "/src/app/" in f"/{rel_lower}"))
-            ):
-                frameworks.add("Next.js")
-
-            # 2. Detect Backend Frameworks
-            if "FastAPI" in content or "@app." in content or "APIRouter" in content:
-                frameworks.add("FastAPI (Python)")
-            elif "flask" in content or "Flask(__name__)" in content:
-                frameworks.add("Flask (Python)")
-            elif "django" in content or "models.Model" in content:
-                frameworks.add("Django (Python)")
-
-            if "express" in content or "express()" in content or 'require("express")' in content:
-                frameworks.add("Express (Node.js)")
-            elif "@nestjs" in content or "@Controller(" in content:
-                frameworks.add("NestJS (Node.js)")
-
-            if "org.springframework" in content or "@SpringBootApplication" in content or "@RestController" in content:
-                frameworks.add("Spring Boot (Java)")
-
-            if "gin-gonic" in content or "gin.Default()" in content or "fiber.New()" in content:
-                frameworks.add("Gin / Fiber (Go)")
-
-            if "actix_web" in content or "rocket::" in content or "axum::" in content:
-                frameworks.add("Actix / Axum (Rust)")
+            directory = root / Path(rel_path).parent
+            while directory not in manifest_dirs and directory.is_relative_to(root):
+                manifest_dirs.add(directory)
+                directory = directory.parent
 
             # 3. Map Backend Architectural Layers
             # Controllers / Routers / Endpoints
@@ -140,8 +190,31 @@ class FrameworkAnalyzer:
                     if mw not in middleware_chain:
                         middleware_chain.append(mw)
 
+        if root.is_dir():
+            for directory in manifest_dirs:
+                for name in ("package.json", "pyproject.toml", "requirements.txt"):
+                    candidate = directory / name
+                    try:
+                        if not candidate.is_file() or not candidate.resolve().is_relative_to(root):
+                            continue
+                    except (OSError, RuntimeError):
+                        continue
+                    evidence = candidate.relative_to(root).as_posix()
+                    for framework in _manifest_frameworks(candidate):
+                        manifests.setdefault(framework, set()).add(evidence)
+
+        detected = sorted(
+            imports.keys() | manifests.keys(),
+            key=lambda framework: (
+                -len(manifests.get(framework, ())), -len(imports.get(framework, ())), framework
+            ),
+        )
         return FrameworkOverviewReport(
-            detected_frameworks=sorted(list(frameworks)),
+            detected_frameworks=detected,
+            framework_evidence={
+                framework: (sorted(manifests.get(framework, ())) + sorted(imports.get(framework, ())))[:3]
+                for framework in detected
+            },
             frontend_components=components,
             backend_layers=BackendLayerMap(
                 controllers=controllers,
