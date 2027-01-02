@@ -318,3 +318,18 @@ dialog.nous-modal::backdrop {
   font-size: clamp(1.25rem, calc(12px / var(--nous-graph-zoom, 1)), 3rem);
   line-height: 1.1;
 }
+
+[data-theme="light"] .code-viewer-container code[class*="language-"],
+[data-theme="light"] .code-viewer-container .token {
+  color: var(--text-primary);
+  text-shadow: none;
+}
+[data-theme="light"] .code-viewer-container :is(.keyword, .class-name, .function, .operator) {
+  color: var(--accent-primary);
+}
+[data-theme="light"] .code-viewer-container :is(.comment, .prolog) {
+  color: var(--text-muted);
+}
+[data-theme="light"] .code-viewer-container :is(.string, .attr-value, .regex) {
+  color: var(--status-pass);
+}

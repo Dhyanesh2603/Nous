@@ -584,7 +584,7 @@ export function App() {
           <AllToolsDirectory onOpenTool={handleOpenDeepTool} />
         ) : (
           <>
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className={'flex min-w-0 flex-1 flex-col ' + (selectedNode ? 'invisible lg:visible' : '')}>
               <FilterBar
                 summary={graphData?.summary}
                 layoutDirection={layoutDirection}
@@ -619,10 +619,15 @@ export function App() {
               </div>
             </div>
             <NodeInspector
+              key={selectedNode?.id}
               node={selectedNode}
+              onOpenFile={handleFocusFileInGraph}
               onClose={() => {
                 setSelectedNode(null);
                 setGraphFocusId(undefined);
+                if (window.matchMedia('(width < 64rem)').matches) {
+                  requestAnimationFrame(() => document.getElementById('graph-lens')?.focus());
+                }
               }}
               onCalculateBlastRadius={(nodeId, nodeType = 'file') => handleCalculateBlastRadius(nodeId, nodeType)}
               onTraceSequence={handleTraceSequence}
