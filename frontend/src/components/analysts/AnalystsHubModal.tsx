@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -11,14 +11,19 @@ import {
   BookmarkPlus,
 } from 'lucide-react';
 import type { AnalystName, AnalystsHubReport } from '../../types';
-import { createMemory, runAutonomousAnalysts } from '../../services/api';
+import { createMemory } from '../../services/api';
 import { UltimateModal } from '../common/UltimateModal';
 import { StatusBadge } from '../ui/StatusBadge';
+import { auditStatusLabel } from '../../hooks/useRepositoryAudit';
+import type { AuditState } from '../../hooks/useRepositoryAudit';
 
 interface AnalystsHubModalProps {
   isOpen: boolean;
   onClose: () => void;
   inline?: boolean;
+  audit: AuditState;
+  onRunAudit: (scope: string[], recordToMemory: boolean) => Promise<void>;
+  onFocusFileInGraph: (path: string) => void;
 }
 
 const ANALYST_ICONS: Record<AnalystName, React.ComponentType<{ className?: string }>> = {
@@ -33,42 +38,22 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({
   isOpen,
   onClose,
   inline = false,
+  audit,
+  onRunAudit,
+  onFocusFileInGraph,
 }) => {
-  const [report, setReport] = useState<AnalystsHubReport | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const report = audit.status === 'ready' ? audit.report : undefined;
+  const isLoading = audit.status === 'loading';
   const [scopeInput, setScopeInput] = useState('');
   const [recordToMemory, setRecordToMemory] = useState(false);
   const [selectedAnalyst, setSelectedAnalyst] = useState<AnalystName | 'all'>('all');
   const [savedFindingIds, setSavedFindingIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const runReqIdRef = useRef(0);
-
-  const executeRun = async (autoMem = recordToMemory) => {
-    const reqId = ++runReqIdRef.current;
-    setIsLoading(true);
+  const executeRun = () => {
     setError(null);
-    try {
-      const scopeFiles = scopeInput
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const res = await runAutonomousAnalysts({
-        scope_files: scopeFiles,
-        record_to_memory: autoMem,
-      });
-      if (reqId !== runReqIdRef.current) return;
-      setReport(res);
-    } catch (err: any) {
-      if (reqId !== runReqIdRef.current) return;
-      setError(err?.response?.data?.detail || 'Failed to run autonomous analysts.');
-    } finally {
-      if (reqId === runReqIdRef.current) setIsLoading(false);
-    }
+    const scope = scopeInput.split(',').map((part) => part.trim()).filter(Boolean);
+    void onRunAudit(scope, recordToMemory);
   };
-
-  useEffect(() => {
-    if (isOpen && !report) executeRun(false);
-  }, [isOpen]);
 
   const handleSaveFinding = async (finding: AnalystsHubReport['top_blockers'][number]) => {
     try {
@@ -107,9 +92,8 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       inline={inline}
-      title="Autonomous Software Analysts"
-      subtitle="Coordinated 5-specialist audit across Architecture, Security, Performance, Refactoring, and Testing"
-      badge="Multi-Analyst Hub"
+      title="Analysts"
+      subtitle="Audit architecture, security, performance, refactoring, and tests."
       icon={<ShieldCheck className="w-4 h-4" />}
     >
       <div className="max-w-[1400px] mx-auto p-6 space-y-6">
@@ -140,12 +124,12 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({
               </span>
               <div className="space-y-1">
                 <StatusBadge tone={verdictTone}>
-                  {report ? `VERDICT: ${report.ship_verdict}` : 'READY'}
+                  {auditStatusLabel(audit)}
                 </StatusBadge>
                 <div style={{ color: 'var(--text-secondary)' }} className="text-xs font-mono">
                   {report
                     ? `${report.overall_score}/100 · ${report.critical_count} crit · ${report.high_count} high`
-                    : 'Run audit to compute score'}
+                    : isLoading ? 'Assessing the codebase…' : 'Run the audit again to retry.'}
                 </div>
               </div>
             </div>
@@ -168,26 +152,23 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({
                 type="text"
                 value={scopeInput}
                 onChange={(e) => setScopeInput(e.target.value)}
-                placeholder="Optional scope files (comma-separated, blank = full repo)"
+                aria-label="Audit scope files"
+                placeholder="Scope files (optional, comma-separated)"
                 style={{
                   backgroundColor: 'var(--bg-inset)',
                   borderColor: 'var(--border-default)',
                   color: 'var(--text-primary)',
                 }}
-                className="flex-1 rounded-md border px-3 py-2 text-xs font-mono focus:outline-none focus:border-[var(--accent-primary)]"
+                className="nous-input min-w-0 flex-1"
               />
               <button
                 type="button"
-                onClick={() => executeRun(recordToMemory)}
+                onClick={executeRun}
                 disabled={isLoading}
-                style={{
-                  backgroundColor: 'var(--accent-primary)',
-                  color: 'var(--text-inverse)',
-                }}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-xs font-semibold disabled:opacity-50 cursor-pointer shrink-0"
+                className="nous-button nous-button-primary shrink-0"
               >
                 {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                {isLoading ? 'Running...' : 'Run Audit'}
+                {isLoading ? 'Running audit…' : audit.status === 'error' ? 'Retry audit' : 'Run audit'}
               </button>
             </div>
             <label
@@ -204,16 +185,17 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({
           </div>
         </div>
 
-        {error && (
+        {(error || audit.status === 'error') && (
           <div
             style={{
               backgroundColor: 'var(--status-block-bg)',
               borderColor: 'var(--status-block)',
               color: 'var(--status-block)',
             }}
+            role="alert"
             className="p-3 rounded-md border text-xs"
           >
-            {error}
+            {error ?? (audit.status === 'error' ? audit.message : null)}
           </div>
         )}
 
@@ -319,13 +301,15 @@ export const AnalystsHubModal: React.FC<AnalystsHubModalProps> = ({
                         </p>
                         <div className="flex flex-wrap items-center gap-3 text-[11px]">
                           {f.relative_path && (
-                            <span
+                            <button
+                              type="button"
+                              onClick={() => onFocusFileInGraph(f.relative_path!)}
                               style={{ color: 'var(--accent-primary)' }}
-                              className="font-mono"
+                              className="break-all text-left font-mono hover:underline"
                             >
                               {f.relative_path}
-                              {f.line_number ? `:${f.line_number}` : ''}
-                            </span>
+                              {f.line_number ? ':' + f.line_number : ''}
+                            </button>
                           )}
                           {f.remediation && (
                             <span style={{ color: 'var(--text-muted)' }}>
