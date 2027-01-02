@@ -87,15 +87,16 @@ interface AppShellProps {
 const WORKSPACE_TABS: Array<{
   id: WorkspaceId;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
 }> = [
-  { id: 'pulse', label: 'Overview', icon: Activity },
-  { id: 'graph', label: 'Graph', icon: Network },
-  { id: 'context', label: 'Context', icon: Layers },
-  { id: 'memory', label: 'Memory', icon: Bookmark },
-  { id: 'analysts', label: 'Analysts', icon: ShieldCheck },
-  { id: 'agents', label: 'MCP', icon: Plug },
-  { id: 'tools', label: 'All Tools', icon: Grid },
+  { id: 'pulse', label: 'Overview', color: 'var(--domain-blue)', icon: Activity },
+  { id: 'graph', label: 'Graph', color: 'var(--domain-blue)', icon: Network },
+  { id: 'context', label: 'Context', color: 'var(--domain-amber)', icon: Layers },
+  { id: 'memory', label: 'Memory', color: 'var(--domain-emerald)', icon: Bookmark },
+  { id: 'analysts', label: 'Analysts', color: 'var(--domain-violet)', icon: ShieldCheck },
+  { id: 'agents', label: 'MCP', color: 'var(--domain-sky)', icon: Plug },
+  { id: 'tools', label: 'All Tools', color: 'var(--domain-rose)', icon: Grid },
 ];
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -152,9 +153,9 @@ export const AppShell: React.FC<AppShellProps> = ({
           ? 'flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm hover:bg-[var(--bg-surface-hover)]'
           : 'inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1 text-xs font-medium sm:px-3 sm:text-sm') +
           (active ? ' text-[var(--text-primary)]' : ' text-[var(--text-secondary)]')}
-        style={overflow ? undefined : { borderBottomColor: active ? 'var(--accent-primary)' : 'transparent' }}
+        style={overflow ? undefined : { borderBottomColor: active ? tab.color : 'transparent' }}
       >
-        <Icon className="size-4 shrink-0" />
+        <Icon className="size-4 shrink-0" style={{ color: active ? tab.color : 'var(--text-muted)' }} />
         {tab.label}
       </button>
     );
@@ -192,8 +193,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               <span
                 style={{
-                  backgroundColor: 'var(--text-primary)',
-                  color: 'var(--text-inverse)',
+                  backgroundColor: 'var(--domain-blue)',
+                  color: '#ffffff',
                 }}
                 className="w-6 h-6 rounded-md flex items-center justify-center font-mono text-xs font-bold"
               >
@@ -272,11 +273,11 @@ export const AppShell: React.FC<AppShellProps> = ({
               aria-keyshortcuts="Control+J Meta+J"
               title="Architect AI (Ctrl+J)"
               style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-default)',
-                color: 'var(--text-primary)',
+                backgroundColor: 'var(--domain-violet-soft)',
+                borderColor: 'var(--domain-violet)',
+                color: 'var(--domain-violet)',
               }}
-              className="inline-flex min-h-9 items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md border text-xs font-medium hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+              className="inline-flex min-h-9 items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md border text-sm font-medium hover:brightness-110 active:scale-[0.98] transition-[filter,transform] cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
               <span className="hidden sm:inline">Architect AI</span>

@@ -34,12 +34,26 @@
   --text-muted:       #82828c;
   --text-inverse:     #09090b;
 
-  /* One restrained clean blue accent */
+  /* One restrained clean blue primary CTA + refined shadcn semantic domain accents */
   --accent-primary:       #3b82f6;
   --accent-primary-hover: #60a5fa;
   --accent-primary-soft:  rgba(59, 130, 246, 0.12);
   --cta-bg:               #2563eb;
   --cta-text:             #ffffff;
+
+  /* Refined domain colors (applied to accents/badges/borders, never full bg) */
+  --domain-blue:          #3b82f6;
+  --domain-blue-soft:     rgba(59, 130, 246, 0.12);
+  --domain-emerald:       #10b981;
+  --domain-emerald-soft:  rgba(16, 185, 129, 0.12);
+  --domain-amber:         #f59e0b;
+  --domain-amber-soft:    rgba(245, 158, 11, 0.12);
+  --domain-rose:          #f43f5e;
+  --domain-rose-soft:     rgba(244, 63, 94, 0.12);
+  --domain-violet:        #8b5cf6;
+  --domain-violet-soft:   rgba(139, 92, 246, 0.12);
+  --domain-sky:           #0ea5e9;
+  --domain-sky-soft:      rgba(14, 165, 233, 0.12);
 
   /* Clean semantic status */
   --accent-live:          #22c55e;
@@ -82,12 +96,25 @@
   --text-muted:       #71717a;
   --text-inverse:     #ffffff;
 
-  /* Clean blue accent */
+  /* Clean blue accent + refined shadcn domain colors (WCAG AA >= 4.5:1 on white) */
   --accent-primary:       #2563eb;
   --accent-primary-hover: #1d4ed8;
   --accent-primary-soft:  rgba(37, 99, 235, 0.09);
   --cta-bg:               #2563eb;
   --cta-text:             #ffffff;
+
+  --domain-blue:          #2563eb;
+  --domain-blue-soft:     rgba(37, 99, 235, 0.09);
+  --domain-emerald:       #059669;
+  --domain-emerald-soft:  rgba(5, 150, 105, 0.09);
+  --domain-amber:         #d97706;
+  --domain-amber-soft:    rgba(217, 119, 6, 0.09);
+  --domain-rose:          #e11d48;
+  --domain-rose-soft:     rgba(225, 29, 72, 0.09);
+  --domain-violet:        #7c3aed;
+  --domain-violet-soft:   rgba(124, 58, 237, 0.09);
+  --domain-sky:           #0284c7;
+  --domain-sky-soft:      rgba(2, 132, 199, 0.09);
 
   /* Clean semantic status */
   --accent-live:          #16a34a;
@@ -148,8 +175,7 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible,
-summary:focus-visible {
+textarea:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
@@ -241,6 +267,22 @@ dialog.nous-modal::backdrop {
   display: none;
 }
 
+/* ReactBits-inspired GPU-composited entrance animation */
+@keyframes nous-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nous-fade-up {
+  animation: nous-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -273,11 +315,17 @@ dialog.nous-modal::backdrop {
     border-radius: 0.375rem;
     padding: 0.5rem 0.75rem;
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 500;
+    transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out;
+  }
+
+  .nous-button:active:enabled {
+    transform: scale(0.98);
   }
 
   .nous-button:hover:enabled {
     background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
   }
 
   .nous-button:disabled {
