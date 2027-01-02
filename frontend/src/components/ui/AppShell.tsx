@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   Network,
@@ -12,17 +12,12 @@ import {
   FolderGit2,
   Download,
   Sparkles,
-  Clock,
-  Database,
-  GitPullRequest,
   Radio,
   Eye,
   Grid,
   ChevronDown,
-  ShieldAlert,
-  Compass,
-  ArrowRight,
-  Trash2,
+  Menu,
+  X,
 } from 'lucide-react';
 import type { NousTheme } from '../../hooks/useTheme';
 
@@ -91,41 +86,25 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-const DOCK_ITEMS: Array<{
+const NAV_ITEMS: Array<{
   id: WorkspaceId;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'pulse', label: 'Overview', icon: Activity },
-  { id: 'graph', label: 'Graph', icon: Network },
-  { id: 'context', label: 'Context', icon: Layers },
-  { id: 'memory', label: 'Memory', icon: Bookmark },
-  { id: 'analysts', label: 'Analysts', icon: ShieldCheck },
-  { id: 'agents', label: 'MCP', icon: Plug },
-  { id: 'tools', label: 'All Tools', icon: Grid },
-];
-
-const QUICK_POPOVER_TOOLS: Array<{
-  id: DeepToolId;
-  label: string;
-  desc: string;
+  badge?: string;
   icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
 }> = [
-  { id: 'ripple', label: 'Ripple Simulator', desc: 'Cascading failure & contract radar', icon: Activity },
-  { id: 'drift', label: 'Clean Arch & Drift', desc: '4-tier boundaries & git coupling', icon: ShieldCheck },
-  { id: 'archaeology', label: 'Code Archaeology', desc: 'Origin commits & #HACK/#TODO flags', icon: Compass },
-  { id: 'security', label: 'Security SAST', desc: 'Secrets, injections & taint sinks', icon: ShieldAlert },
-  { id: 'data', label: 'Database & ERD', desc: 'Tables, foreign keys & schemas', icon: Database },
-  { id: 'dead_code', label: 'Dead Code & Clones', desc: 'Unreferenced symbols & cleanup', icon: Trash2 },
-  { id: 'history', label: 'Time Machine', desc: 'Step backward through git topology', icon: Clock },
-  { id: 'pr_docs', label: 'PR Impact Review', desc: 'Blast radius & PR review Markdown', icon: GitPullRequest },
+  { id: 'pulse', label: 'Overview', icon: Activity },
+  { id: 'graph', label: 'Architecture Graph', icon: Network },
+  { id: 'context', label: 'Context Compiler', icon: Layers },
+  { id: 'memory', label: 'Memory Vault', icon: Bookmark },
+  { id: 'analysts', label: 'Analysts', icon: ShieldCheck },
+  { id: 'agents', label: 'MCP Server', icon: Plug },
+  { id: 'tools', label: 'All Tools', badge: '38', icon: Grid },
 ];
 
 export const AppShell: React.FC<AppShellProps> = ({
   repoPath,
   activeWorkspace,
   onSelectWorkspace,
-  onOpenDeepTool,
   onOpenCommandPalette,
   onOpenSwitchRepo,
   onOpenExport,
@@ -136,30 +115,221 @@ export const AppShell: React.FC<AppShellProps> = ({
   onToggleTheme,
   children,
 }) => {
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const toolsMenuRef = useRef<HTMLDivElement>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const repoName = repoPath
     ? repoPath.split(/[/\\]/).filter(Boolean).pop() || 'Repository'
     : 'No Repository';
 
-  useEffect(() => {
-    if (!toolsOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
-        setToolsOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setToolsOpen(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [toolsOpen]);
+  const handleSelectNav = (ws: WorkspaceId) => {
+    onSelectWorkspace(ws);
+    setMobileNavOpen(false);
+  };
+
+  const renderSidebarContent = () => (
+    <div className="flex flex-col h-full">
+      {/* Top Brand + Repo Switcher */}
+      <div className="p-3.5 space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <button
+            type="button"
+            onClick={() => handleSelectNav('pulse')}
+            className="flex items-center gap-2.5 cursor-pointer"
+          >
+            <span
+              style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--cta-text)' }}
+              className="w-6 h-6 rounded-md flex items-center justify-center font-mono text-xs font-bold shrink-0"
+            >
+              N
+            </span>
+            <span className="text-[15px] font-semibold tracking-tight">Nous</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close navigation"
+            style={{ color: 'var(--text-muted)' }}
+            className="lg:hidden p-1.5 rounded-md hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMobileNavOpen(false);
+            onOpenSwitchRepo();
+          }}
+          title={`Switch repository (${repoPath || 'none'})`}
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-xs font-mono hover:border-[var(--border-default)] transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <FolderGit2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            <span className="truncate">{repoName}</span>
+          </span>
+          <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+        </button>
+
+        {/* Command Search Trigger */}
+        <button
+          type="button"
+          onClick={() => {
+            setMobileNavOpen(false);
+            onOpenCommandPalette();
+          }}
+          style={{
+            backgroundColor: 'var(--bg-inset)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-muted)',
+          }}
+          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-xs hover:text-[var(--text-primary)] hover:border-[var(--border-default)] transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2 truncate">
+            <Search className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Search or DSL...</span>
+          </span>
+          <kbd
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+            className="px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0"
+          >
+            ⌘K
+          </kbd>
+        </button>
+      </div>
+
+      {/* Primary Workspace Navigation */}
+      <nav aria-label="Primary workspace" className="flex-1 overflow-y-auto px-2.5 py-2 space-y-0.5">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = activeWorkspace === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectNav(item.id)}
+              style={{
+                backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+              }}
+              className="w-full relative flex items-center justify-between gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer text-left"
+            >
+              {active && (
+                <span
+                  style={{ backgroundColor: 'var(--accent-primary)' }}
+                  className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full"
+                />
+              )}
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Icon
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.badge && (
+                <span style={{ color: 'var(--text-muted)' }} className="text-[11px] font-mono tabular-nums">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Bottom Studio Utilities */}
+      <div
+        style={{ borderColor: 'var(--border-subtle)' }}
+        className="p-3 border-t space-y-1.5"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setMobileNavOpen(false);
+            onOpenArchitectAI();
+          }}
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-default)',
+            color: 'var(--text-primary)',
+          }}
+          className="w-full flex items-center justify-between px-3 py-2 rounded-md border text-[13px] font-medium hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
+            <span>Architect AI</span>
+          </span>
+          <span style={{ color: 'var(--text-muted)' }} className="text-[11px] font-mono">
+            Ctrl J
+          </span>
+        </button>
+
+        {onToggleWatch && (
+          <button
+            type="button"
+            onClick={onToggleWatch}
+            style={{
+              color: isWatching ? 'var(--status-pass)' : 'var(--text-secondary)',
+            }}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-md text-xs font-medium hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              {isWatching ? <Radio className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{isWatching ? 'Live watch active' : 'Watch filesystem'}</span>
+            </span>
+            <span
+              style={{
+                backgroundColor: isWatching ? 'var(--status-pass)' : 'var(--border-default)',
+              }}
+              className="w-2 h-2 rounded-full"
+            />
+          </button>
+        )}
+
+        <div className="grid grid-cols-2 gap-1.5 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileNavOpen(false);
+              onOpenExport();
+            }}
+            style={{
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+            className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md border text-xs font-medium hover:text-[var(--text-primary)] hover:border-[var(--border-default)] transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
+            style={{
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+            className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md border text-xs font-medium hover:text-[var(--text-primary)] hover:border-[var(--border-default)] transition-colors cursor-pointer"
+          >
+            {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div
@@ -167,266 +337,100 @@ export const AppShell: React.FC<AppShellProps> = ({
         backgroundColor: 'var(--bg-canvas)',
         color: 'var(--text-primary)',
       }}
-      className="h-screen w-screen flex flex-col overflow-hidden relative"
+      className="h-[100dvh] w-screen flex flex-col lg:flex-row overflow-hidden"
     >
-      {/* Slim High-Contrast Top Telemetry Ribbon (52px) */}
+      {/* Mobile Top Bar (< lg) */}
       <header
         style={{
           backgroundColor: 'var(--bg-shell)',
           borderColor: 'var(--border-subtle)',
         }}
-        className="h-[52px] border-b px-4 flex items-center justify-between gap-3 shrink-0 z-30"
+        className="lg:hidden h-[52px] border-b px-3.5 flex items-center justify-between gap-2 shrink-0 z-30"
       >
-        {/* Left: Brand + Active Repo Pill */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            onClick={() => onSelectWorkspace('pulse')}
-            className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer shrink-0"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation"
+            style={{ color: 'var(--text-primary)' }}
+            className="p-2 -ml-1 rounded-md hover:bg-[var(--bg-surface-hover)] cursor-pointer"
           >
-            <span
-              style={{
-                background: 'var(--cta-bg)',
-                color: 'var(--cta-text)',
-              }}
-              className="w-6 h-6 rounded-md flex items-center justify-center font-mono text-xs font-extrabold"
-            >
-              N
-            </span>
-            <span className="text-sm font-bold tracking-tight">Nous</span>
+            <Menu className="w-5 h-5" />
           </button>
-
-          <button
-            type="button"
-            onClick={onOpenSwitchRepo}
-            title={`Switch repository (${repoPath || 'none'})`}
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-default)',
-              color: 'var(--text-primary)',
-            }}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-mono font-medium truncate max-w-[230px] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+          <span
+            style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--cta-text)' }}
+            className="w-6 h-6 rounded-md flex items-center justify-center font-mono text-xs font-bold shrink-0"
           >
-            <FolderGit2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-            <span className="truncate">{repoName}</span>
-            <ChevronDown className="w-3 h-3 shrink-0" style={{ color: 'var(--text-muted)' }} />
-          </button>
+            N
+          </span>
+          <span className="text-sm font-semibold truncate">{repoName}</span>
         </div>
 
-        {/* Center: Global Search & Ask Bar */}
-        <button
-          type="button"
-          onClick={onOpenCommandPalette}
-          style={{
-            backgroundColor: 'var(--bg-inset)',
-            borderColor: 'var(--border-default)',
-            color: 'var(--text-secondary)',
-          }}
-          className="hidden md:flex items-center justify-between gap-4 w-full max-w-lg px-3.5 py-1.5 rounded-full border text-xs hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-        >
-          <span className="flex items-center gap-2 truncate">
-            <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-            <span className="truncate">Search code, run DSL, or ask Nous anything...</span>
-          </span>
-          <kbd
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-default)',
-              color: 'var(--text-primary)',
-            }}
-            className="px-2 py-0.5 rounded-full border text-[10px] font-mono shrink-0"
-          >
-            Ctrl K
-          </kbd>
-        </button>
-
-        {/* Right: Tools Mega-Menu + Live Watch + Architect AI + Export + Theme */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="relative" ref={toolsMenuRef}>
-            <button
-              type="button"
-              onClick={() => setToolsOpen((v) => !v)}
-              style={{
-                background: toolsOpen ? 'var(--cta-bg)' : 'var(--bg-surface)',
-                borderColor: toolsOpen ? 'var(--accent-primary)' : 'var(--border-default)',
-                color: toolsOpen ? 'var(--cta-text)' : 'var(--text-primary)',
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-            >
-              <Grid className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Tools</span>
-              <ChevronDown className="w-3 h-3" />
-            </button>
-
-            {toolsOpen && (
-              <div
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-default)',
-                  boxShadow: '0 24px 56px rgba(0, 0, 0, 0.6)',
-                }}
-                className="absolute right-0 mt-2 w-[480px] max-w-[92vw] rounded-xl border p-3 z-50 space-y-2.5"
-              >
-                <div className="flex items-center justify-between px-1">
-                  <span
-                    style={{ color: 'var(--accent-primary)' }}
-                    className="text-[11px] font-mono font-semibold uppercase tracking-wider"
-                  >
-                    Quick Intelligence Tools
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setToolsOpen(false);
-                      onSelectWorkspace('tools');
-                    }}
-                    style={{ color: 'var(--text-primary)' }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold hover:text-[var(--accent-primary)] cursor-pointer"
-                  >
-                    Browse all 38 tools <ArrowRight className="w-3 h-3" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  {QUICK_POPOVER_TOOLS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setToolsOpen(false);
-                          onOpenDeepTool(item.id);
-                        }}
-                        style={{
-                          backgroundColor: 'var(--bg-inset)',
-                          borderColor: 'var(--border-subtle)',
-                        }}
-                        className="flex items-start gap-2.5 p-2.5 rounded-lg border text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
-                      >
-                        <Icon
-                          className="w-4 h-4 shrink-0 mt-0.5"
-                          style={{ color: 'var(--accent-primary)' }}
-                        />
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold">{item.label}</div>
-                          <div
-                            style={{ color: 'var(--text-secondary)' }}
-                            className="text-[11px] leading-snug line-clamp-1"
-                          >
-                            {item.desc}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {onToggleWatch && (
-            <button
-              type="button"
-              onClick={onToggleWatch}
-              title="Toggle Live Filesystem Watch"
-              style={{
-                backgroundColor: isWatching ? 'var(--accent-live-soft)' : 'var(--bg-surface)',
-                borderColor: isWatching ? 'var(--accent-live)' : 'var(--border-subtle)',
-                color: isWatching ? 'var(--accent-live)' : 'var(--text-secondary)',
-              }}
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-mono font-medium transition-colors cursor-pointer hover:text-[var(--text-primary)]"
-            >
-              {isWatching ? <Radio className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-              <span>{isWatching ? 'Live' : 'Watch'}</span>
-            </button>
-          )}
-
           <button
             type="button"
-            onClick={onOpenArchitectAI}
-            title="Architect AI (Ctrl+J)"
-            style={{
-              background: 'var(--cta-bg)',
-              color: 'var(--cta-text)',
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Architect AI</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenExport}
-            title="Export Graph & Report"
+            onClick={onOpenCommandPalette}
+            aria-label="Search codebase"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
+              color: 'var(--text-secondary)',
             }}
-            className="p-1.5 rounded-md border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            className="p-2 rounded-md border hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Search className="w-4 h-4" />
           </button>
-
           <button
             type="button"
             onClick={onToggleTheme}
-            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
             aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
+              color: 'var(--text-secondary)',
             }}
-            className="p-1.5 rounded-md border hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            className="p-2 rounded-md border hover:text-[var(--text-primary)] cursor-pointer"
           >
-            {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </div>
       </header>
 
-      {/* Full-Width Workspace Slot */}
+      {/* Mobile Slide-Over Drawer */}
+      {mobileNavOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div
+            style={{
+              backgroundColor: 'var(--bg-shell)',
+              borderColor: 'var(--border-default)',
+            }}
+            className="w-[264px] max-w-[82vw] h-full border-r shadow-2xl"
+          >
+            {renderSidebarContent()}
+          </div>
+          <div
+            onClick={() => setMobileNavOpen(false)}
+            style={{ backgroundColor: 'var(--backdrop-color)' }}
+            className="flex-1"
+          />
+        </div>
+      )}
+
+      {/* Desktop Left Architectural Rail */}
+      <aside
+        style={{
+          backgroundColor: 'var(--bg-shell)',
+          borderColor: 'var(--border-subtle)',
+        }}
+        className="hidden lg:flex w-[232px] shrink-0 border-r flex-col"
+      >
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Full-Height Unobstructed Main Workspace */}
       <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative">
         {children}
       </main>
-
-      {/* Floating Bottom Spatial Pill Dock */}
-      <nav
-        aria-label="Workspace Dock"
-        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none max-w-[95vw]"
-      >
-        <div
-          style={{
-            backgroundColor: 'var(--bg-dock)',
-            borderColor: 'var(--border-default)',
-            backdropFilter: 'blur(16px)',
-            boxShadow: '0 14px 42px rgba(0, 0, 0, 0.55)',
-          }}
-          className="pointer-events-auto flex items-center gap-1 p-1.5 rounded-full border overflow-x-auto"
-        >
-          {DOCK_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeWorkspace === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectWorkspace(item.id)}
-                style={{
-                  background: active ? 'var(--cta-bg)' : 'transparent',
-                  color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
-                }}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
     </div>
   );
 };

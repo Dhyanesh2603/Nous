@@ -1,111 +1,110 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&display=swap');
 @import "tailwindcss";
 
 /* ==========================================================================
-   Nous — High-Contrast Midnight Blue & Pure White Design System
-   Dark Theme (Primary / Default) + Crisp Blue-White Light Theme (Secondary)
+   Nous — Graphite & Parchment Editorial Studio (v3.0)
+   Warm Graphite Dark (Primary) + Warm Paper Light (Secondary)
+   Zero neon · Zero gradients · Calm architectural precision
    ========================================================================== */
 
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  accent-color: #3b82f6;
+  accent-color: #d97757;
 
-  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Crisp obsidian-black to midnight-slate surface hierarchy */
-  --bg-canvas:        #05070e;
-  --bg-shell:         #080c16;
-  --bg-surface:       #0e1424;
-  --bg-surface-hover: #151e34;
-  --bg-inset:         #070b14;
-  --bg-dock:          rgba(10, 15, 28, 0.92);
+  /* Warm Graphite architectural surfaces */
+  --bg-canvas:        #111110;
+  --bg-shell:         #171715;
+  --bg-surface:       #1d1d1a;
+  --bg-surface-hover: #252521;
+  --bg-inset:         #141412;
+  --bg-dock:          #171715;
 
-  /* Crisp neutral-white hairlines + vivid cobalt focus border */
-  --border-subtle:    rgba(226, 232, 240, 0.10);
-  --border-default:   rgba(226, 232, 240, 0.19);
-  --border-strong:    #60a5fa;
+  /* Subtle warm stone hairlines */
+  --border-subtle:    #262622;
+  --border-default:   #34342f;
+  --border-strong:    #525149;
 
-  /* Pure crisp white + clean neutral cool-white typography (no blue-tinted wash) */
-  --text-primary:     #ffffff;
-  --text-secondary:   #cbd5e1;
-  --text-muted:       #8896ab;
-  --text-inverse:     #ffffff;
+  /* Warm alabaster typography (high contrast, zero harsh glare) */
+  --text-primary:     #efeee9;
+  --text-secondary:   #a8a69e;
+  --text-muted:       #85837b;
+  --text-inverse:     #141210;
 
-  /* Vivid Electric Sapphire Blue reserved strictly for focus, active states & CTAs */
-  --accent-primary:       #60a5fa;
-  --accent-primary-hover: #93c5fd;
-  --accent-primary-soft:  rgba(59, 130, 246, 0.16);
-  --cta-bg:               #2563eb;
-  --cta-text:             #ffffff;
-  --accent-live:          #34d399;
-  --accent-live-soft:     rgba(52, 211, 153, 0.15);
+  /* Single refined non-neon Terracotta signature accent */
+  --accent-primary:       #d97757;
+  --accent-primary-hover: #e38b6d;
+  --accent-primary-soft:  rgba(217, 119, 87, 0.12);
+  --cta-bg:               #d97757;
+  --cta-text:             #141210;
 
-  /* Crisp Semantic Status */
-  --status-pass:      #4ade80;
-  --status-pass-bg:   rgba(34, 197, 94, 0.15);
-  --status-warn:      #fbbf24;
-  --status-warn-bg:   rgba(245, 158, 11, 0.16);
-  --status-block:     #fb7185;
-  --status-block-bg:  rgba(244, 63, 94, 0.18);
-  --status-info:      #93c5fd;
-  --status-info-bg:   rgba(59, 130, 246, 0.16);
+  /* Calm, desaturated natural semantic status (NEVER neon) */
+  --accent-live:          #6ea87f;
+  --accent-live-soft:     rgba(110, 168, 127, 0.12);
+  --status-pass:          #6ea87f;
+  --status-pass-bg:       rgba(110, 168, 127, 0.12);
+  --status-warn:          #cfa055;
+  --status-warn-bg:       rgba(207, 160, 85, 0.12);
+  --status-block:         #cf6666;
+  --status-block-bg:      rgba(207, 102, 102, 0.13);
+  --status-info:          #7b93b8;
+  --status-info-bg:       rgba(123, 147, 184, 0.12);
 
-  --dot-grid-color:   rgba(226, 232, 240, 0.08);
-  --horizon-glow:     rgba(37, 99, 235, 0.11);
-  --scrollbar-thumb:  #29354d;
-  --scrollbar-track:  #070b14;
-  --backdrop-color:   rgba(3, 5, 11, 0.80);
+  --dot-grid-color:   rgba(239, 238, 233, 0.05);
+  --scrollbar-thumb:  #353530;
+  --scrollbar-track:  #141412;
+  --backdrop-color:   rgba(10, 10, 9, 0.72);
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  accent-color: #1d4ed8;
+  accent-color: #b84d2e;
 
-  /* Crisp white & royal-blue light surfaces */
-  --bg-canvas:        #f1f5fb;
-  --bg-shell:         #e6eef9;
+  /* Warm Architectural Paper surfaces */
+  --bg-canvas:        #f7f5f0;
+  --bg-shell:         #efece5;
   --bg-surface:       #ffffff;
-  --bg-surface-hover: #edf4ff;
-  --bg-inset:         #f4f8fe;
-  --bg-dock:          rgba(255, 255, 255, 0.94);
+  --bg-surface-hover: #f2efe9;
+  --bg-inset:         #f3f1eb;
+  --bg-dock:          #ffffff;
 
-  /* High-contrast cobalt-slate borders */
-  --border-subtle:    #c7d9f2;
-  --border-default:   #9dbce8;
-  --border-strong:    #1d4ed8;
+  /* Warm stone hairlines */
+  --border-subtle:    #e5e1d8;
+  --border-default:   #d4cfc3;
+  --border-strong:    #a8a295;
 
-  /* High-contrast navy-ink text */
-  --text-primary:     #051129;
-  --text-secondary:   #1e3a5f;
-  --text-muted:       #3b5984;
+  /* Deep charcoal ink (never pure #000 on #fff) */
+  --text-primary:     #1c1b18;
+  --text-secondary:   #57554e;
+  --text-muted:       #6e6c64;
   --text-inverse:     #ffffff;
 
-  /* Royal Blue + Emerald Live */
-  --accent-primary:       #1d4ed8;
-  --accent-primary-hover: #1e40af;
-  --accent-primary-soft:  rgba(29, 78, 216, 0.12);
-  --cta-bg:               #1d4ed8;
+  /* Deep editorial Terracotta accent (WCAG AA >= 4.5:1) */
+  --accent-primary:       #b84d2e;
+  --accent-primary-hover: #9e3f23;
+  --accent-primary-soft:  rgba(184, 77, 46, 0.09);
+  --cta-bg:               #b84d2e;
   --cta-text:             #ffffff;
-  --accent-live:          #047857;
-  --accent-live-soft:     rgba(4, 120, 87, 0.12);
 
-  /* Semantic Status */
-  --status-pass:      #047857;
-  --status-pass-bg:   rgba(4, 120, 87, 0.12);
-  --status-warn:      #b45309;
-  --status-warn-bg:   rgba(180, 83, 9, 0.12);
-  --status-block:     #be123c;
-  --status-block-bg:  rgba(190, 18, 60, 0.12);
-  --status-info:      #1d4ed8;
-  --status-info-bg:   rgba(29, 78, 216, 0.12);
+  /* Muted natural semantic status */
+  --accent-live:          #3b7a52;
+  --accent-live-soft:     rgba(59, 122, 82, 0.10);
+  --status-pass:          #3b7a52;
+  --status-pass-bg:       rgba(59, 122, 82, 0.10);
+  --status-warn:          #9a6d20;
+  --status-warn-bg:       rgba(154, 109, 32, 0.10);
+  --status-block:         #b53d3d;
+  --status-block-bg:      rgba(181, 61, 61, 0.10);
+  --status-info:          #3d5a80;
+  --status-info-bg:       rgba(61, 90, 128, 0.10);
 
-  --dot-grid-color:   rgba(29, 78, 216, 0.10);
-  --horizon-glow:     rgba(37, 99, 235, 0.08);
-  --scrollbar-thumb:  #93b4e4;
-  --scrollbar-track:  #e6eef9;
-  --backdrop-color:   rgba(5, 17, 41, 0.45);
+  --dot-grid-color:   rgba(28, 27, 24, 0.06);
+  --scrollbar-thumb:  #c9c4b8;
+  --scrollbar-track:  #efece5;
+  --backdrop-color:   rgba(28, 27, 24, 0.36);
 }
 
 ::selection {
@@ -127,7 +126,7 @@ body {
 
 #root {
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   background-color: var(--bg-canvas);
@@ -141,20 +140,27 @@ kbd,
   font-family: var(--font-mono);
 }
 
-/* Clean flat architectural canvas (zero gradients) */
 .nous-dot-grid {
   background-color: var(--bg-canvas);
 }
 
-/* Native accessible modal dialog styling */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
 dialog.nous-modal {
   padding: 0;
   border: 1px solid var(--border-default);
-  border-radius: 0.75rem;
+  border-radius: 0.625rem;
   background: var(--bg-surface);
   color: var(--text-primary);
   max-width: min(92vw, 72rem);
-  max-height: 90vh;
+  max-height: 90dvh;
   margin: auto;
   overflow: visible;
 }
@@ -170,22 +176,22 @@ dialog.nous-modal:modal {
 
 dialog.nous-modal::backdrop {
   background: var(--backdrop-color);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(4px);
   overscroll-behavior: contain;
 }
 
 /* Custom handle dots on React Flow nodes */
 .handle-dot {
-  width: 8px !important;
-  height: 8px !important;
+  width: 7px !important;
+  height: 7px !important;
   background-color: var(--accent-primary) !important;
   border: 2px solid var(--bg-canvas) !important;
   border-radius: 50% !important;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .handle-dot:hover {
-  transform: scale(1.35);
+  transform: scale(1.3);
 }
 
 /* Theme-aware React Flow controls */
@@ -208,15 +214,14 @@ dialog.nous-modal::backdrop {
   background-color: var(--bg-surface-hover) !important;
 }
 
-/* Accessible scrollbar styling */
 * {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   scrollbar-width: thin;
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -226,4 +231,24 @@ dialog.nous-modal::backdrop {
 ::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
   border-radius: 4px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -59,12 +59,12 @@ interface ToolCardItem {
 }
 
 const CATEGORIES: Array<{ id: CategoryKey; label: string }> = [
-  { id: 'all', label: 'All Tools' },
-  { id: 'graph', label: 'Graph Lenses' },
+  { id: 'all', label: 'All' },
+  { id: 'graph', label: 'Graph' },
   { id: 'ai', label: 'AI & Simulation' },
   { id: 'drift', label: 'Drift & Rules' },
-  { id: 'history', label: 'Archaeology & History' },
-  { id: 'quality', label: 'Quality & Debt' },
+  { id: 'history', label: 'History' },
+  { id: 'quality', label: 'Quality' },
   { id: 'security_data', label: 'Security & Data' },
   { id: 'pr_docs', label: 'PR & Docs' },
 ];
@@ -97,7 +97,7 @@ const TOOLS_CATALOG: ToolCardItem[] = [
   { id: 'timeline', category: 'history', name: 'Commit Timeline Replay', desc: 'Chronological replay of repository milestones and file growth.', tag: 'Timeline', icon: Clock },
 
   // Quality & Debt
-  { id: 'executive_report', category: 'quality', name: 'Executive Audit Report', desc: 'Comprehensive A–F scorecard across maintainability & modularity.', tag: 'Scorecard', icon: FileCheck2 },
+  { id: 'executive_report', category: 'quality', name: 'Executive Audit Report', desc: 'Comprehensive A-F scorecard across maintainability & modularity.', tag: 'Scorecard', icon: FileCheck2 },
   { id: 'tech_debt', category: 'quality', name: '8D Tech Debt Matrix', desc: 'Breaks down technical debt across complexity, coupling & churn.', tag: 'Debt', icon: Scale },
   { id: 'dead_code', category: 'quality', name: 'Dead Code Sweeper', desc: 'Finds unreferenced functions, orphaned classes & dead exports.', tag: 'Cleanup', icon: Trash2 },
   { id: 'clones', category: 'quality', name: 'AST Code Clone Detector', desc: 'Finds exact and near-miss duplicated logic across files.', tag: 'Clones', icon: Files },
@@ -140,60 +140,58 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
   });
 
   return (
-    <div className="flex-1 min-w-0 min-h-0 overflow-y-auto nous-dot-grid">
-      <div className="max-w-[1380px] mx-auto px-6 pt-6 pb-28 space-y-6">
-        {/* Asymmetrical 4 / 8 Header */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
-          <div className="lg:col-span-5 space-y-1">
-            <div
-              style={{ color: 'var(--accent-primary)' }}
-              className="text-xs font-mono font-semibold uppercase tracking-wider"
-            >
-              Complete Intelligence Suite ({TOOLS_CATALOG.length} Tools)
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight">All Nous Tools & Lenses</h1>
-            <p style={{ color: 'var(--text-secondary)' }} className="text-xs">
-              Every graph lens, simulator, security scanner, forensic tool, and report in one place.
+    <div className="flex-1 min-w-0 min-h-0 overflow-y-auto">
+      <div className="max-w-[1160px] mx-auto px-6 sm:px-10 py-8 sm:py-10 space-y-7">
+        {/* Clean Editorial Header */}
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em]">Tools &amp; Lenses</h1>
+            <p style={{ color: 'var(--text-secondary)' }} className="text-[13px]">
+              {TOOLS_CATALOG.length} analyzers, graph lenses, simulators, and audit tools.
             </p>
           </div>
 
-          <div className="lg:col-span-7 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-end">
-            <div className="relative flex-1 max-w-md">
-              <Search
-                className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
-                style={{ color: 'var(--accent-primary)' }}
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter tools (e.g. ripple, drift, security, clones, erd)..."
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-default)',
-                  color: 'var(--text-primary)',
-                }}
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border text-xs focus:outline-none focus:border-[var(--border-strong)]"
-              />
-            </div>
+          <div className="relative w-full sm:w-80">
+            <Search
+              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
+              style={{ color: 'var(--text-muted)' }}
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter tools..."
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-primary)',
+              }}
+              className="w-full pl-9 pr-3 py-2 rounded-lg border text-[13px] focus:border-[var(--accent-primary)]"
+            />
           </div>
-        </div>
+        </header>
 
-        {/* Category Filter Pills */}
-        <div className="flex flex-wrap gap-2">
+        {/* Underline Category Tabs */}
+        <div
+          role="tablist"
+          aria-label="Tool categories"
+          style={{ borderColor: 'var(--border-subtle)' }}
+          className="flex items-center gap-5 border-b overflow-x-auto no-scrollbar"
+        >
           {CATEGORIES.map((cat) => {
             const active = activeCategory === cat.id;
             return (
               <button
                 key={cat.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setActiveCategory(cat.id)}
                 style={{
-                  background: active ? 'var(--cta-bg)' : 'var(--bg-surface)',
-                  borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
+                  color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                  borderBottomColor: active ? 'var(--accent-primary)' : 'transparent',
                 }}
-                className="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                className="pb-2.5 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors hover:text-[var(--text-primary)] cursor-pointer"
               >
                 {cat.label}
               </button>
@@ -201,8 +199,8 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
           })}
         </div>
 
-        {/* High-Contrast Tool Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        {/* Calm Hairline Directory Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-1">
           {visibleTools.map((tool) => {
             const Icon = tool.icon;
             return (
@@ -210,31 +208,16 @@ export const AllToolsDirectory: React.FC<AllToolsDirectoryProps> = ({ onOpenTool
                 key={tool.id}
                 type="button"
                 onClick={() => onOpenTool(tool.id)}
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-                className="p-4 rounded-xl border text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-all cursor-pointer flex items-start gap-3.5"
+                style={{ borderColor: 'var(--border-subtle)' }}
+                className="py-4 px-2.5 border-b text-left hover:bg-[var(--bg-surface)] transition-colors cursor-pointer flex items-start gap-3 group"
               >
-                <div
-                  style={{
-                    backgroundColor: 'var(--accent-primary-soft)',
-                    color: 'var(--accent-primary)',
-                  }}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
-                >
-                  <Icon className="w-4 h-4" />
-                </div>
+                <Icon className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-muted)] group-hover:text-[var(--accent-primary)] transition-colors" />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold truncate">{tool.name}</span>
+                    <span className="text-[13px] font-medium truncate">{tool.name}</span>
                     <span
-                      style={{
-                        backgroundColor: 'var(--bg-inset)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--accent-primary)',
-                      }}
-                      className="px-2 py-0.5 rounded border text-[10px] font-mono shrink-0"
+                      style={{ color: 'var(--text-muted)' }}
+                      className="text-[11px] font-mono shrink-0"
                     >
                       {tool.tag}
                     </span>
