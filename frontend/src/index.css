@@ -2,110 +2,110 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   Nous — High-Contrast Midnight Blue & Pure White Design System
-   Dark Theme (Primary / Default) + Crisp Blue-White Light Theme (Secondary)
+   Nous — Obsidian Blue-Black Spatial Design System
+   Dark Theme (Primary / Default) + Cool Slate Light Theme (Secondary)
    ========================================================================== */
 
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  accent-color: #3b82f6;
+  accent-color: #38bdf8;
 
   --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Crisp obsidian-black to midnight-slate surface hierarchy */
-  --bg-canvas:        #05070e;
-  --bg-shell:         #080c16;
-  --bg-surface:       #0e1424;
-  --bg-surface-hover: #151e34;
-  --bg-inset:         #070b14;
-  --bg-dock:          rgba(10, 15, 28, 0.92);
+  /* 4-step midnight obsidian blue-black surfaces */
+  --bg-canvas:        #02050d;
+  --bg-shell:         #060c1a;
+  --bg-surface:       #0b1326;
+  --bg-surface-hover: #111d38;
+  --bg-inset:         #050a16;
+  --bg-dock:          rgba(6, 12, 26, 0.86);
 
-  /* Crisp neutral-white hairlines + vivid cobalt focus border */
-  --border-subtle:    rgba(226, 232, 240, 0.10);
-  --border-default:   rgba(226, 232, 240, 0.19);
-  --border-strong:    #60a5fa;
+  /* Luminous slate-blue hairline borders */
+  --border-subtle:    rgba(125, 165, 235, 0.13);
+  --border-default:   rgba(125, 165, 235, 0.22);
+  --border-strong:    rgba(56, 189, 248, 0.48);
 
-  /* Pure crisp white + clean neutral cool-white typography (no blue-tinted wash) */
-  --text-primary:     #ffffff;
-  --text-secondary:   #cbd5e1;
-  --text-muted:       #8896ab;
-  --text-inverse:     #ffffff;
+  /* Crisp cool-white text hierarchy */
+  --text-primary:     #f0f6ff;
+  --text-secondary:   #9ab0d1;
+  --text-muted:       #607699;
+  --text-inverse:     #020617;
 
-  /* Vivid Electric Sapphire Blue reserved strictly for focus, active states & CTAs */
-  --accent-primary:       #60a5fa;
-  --accent-primary-hover: #93c5fd;
-  --accent-primary-soft:  rgba(59, 130, 246, 0.16);
-  --cta-bg:               #2563eb;
-  --cta-text:             #ffffff;
+  /* Signature Electric Sapphire / Sky-Blue + Emerald Live */
+  --accent-primary:       #38bdf8;
+  --accent-primary-hover: #7dd3fc;
+  --accent-primary-soft:  rgba(56, 189, 248, 0.14);
+  --cta-bg:               #38bdf8;
+  --cta-text:             #020617;
   --accent-live:          #34d399;
-  --accent-live-soft:     rgba(52, 211, 153, 0.15);
+  --accent-live-soft:     rgba(52, 211, 153, 0.14);
 
-  /* Crisp Semantic Status */
-  --status-pass:      #4ade80;
-  --status-pass-bg:   rgba(34, 197, 94, 0.15);
+  /* Semantic Status */
+  --status-pass:      #34d399;
+  --status-pass-bg:   rgba(52, 211, 153, 0.13);
   --status-warn:      #fbbf24;
-  --status-warn-bg:   rgba(245, 158, 11, 0.16);
+  --status-warn-bg:   rgba(251, 191, 36, 0.13);
   --status-block:     #fb7185;
-  --status-block-bg:  rgba(244, 63, 94, 0.18);
-  --status-info:      #93c5fd;
-  --status-info-bg:   rgba(59, 130, 246, 0.16);
+  --status-block-bg:  rgba(244, 63, 94, 0.15);
+  --status-info:      #60a5fa;
+  --status-info-bg:   rgba(96, 165, 250, 0.14);
 
-  --dot-grid-color:   rgba(226, 232, 240, 0.08);
-  --horizon-glow:     rgba(37, 99, 235, 0.11);
-  --scrollbar-thumb:  #29354d;
-  --scrollbar-track:  #070b14;
-  --backdrop-color:   rgba(3, 5, 11, 0.80);
+  --dot-grid-color:   rgba(125, 165, 235, 0.13);
+  --horizon-glow:     rgba(14, 165, 233, 0.09);
+  --scrollbar-thumb:  #1e3154;
+  --scrollbar-track:  #050a16;
+  --backdrop-color:   rgba(2, 5, 13, 0.78);
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  accent-color: #1d4ed8;
+  accent-color: #0284c7;
 
-  /* Crisp white & royal-blue light surfaces */
-  --bg-canvas:        #f1f5fb;
-  --bg-shell:         #e6eef9;
+  /* Crisp cool-slate light surfaces */
+  --bg-canvas:        #f5f8fc;
+  --bg-shell:         #ebf1f8;
   --bg-surface:       #ffffff;
-  --bg-surface-hover: #edf4ff;
-  --bg-inset:         #f4f8fe;
-  --bg-dock:          rgba(255, 255, 255, 0.94);
+  --bg-surface-hover: #f0f5fb;
+  --bg-inset:         #eef3f9;
+  --bg-dock:          rgba(255, 255, 255, 0.88);
 
-  /* High-contrast cobalt-slate borders */
-  --border-subtle:    #c7d9f2;
-  --border-default:   #9dbce8;
-  --border-strong:    #1d4ed8;
+  /* Cool slate hairline borders */
+  --border-subtle:    #dce5f2;
+  --border-default:   #c5d4e8;
+  --border-strong:    #7ba8d9;
 
-  /* High-contrast navy-ink text */
-  --text-primary:     #051129;
-  --text-secondary:   #1e3a5f;
-  --text-muted:       #3b5984;
+  /* Ink text hierarchy */
+  --text-primary:     #0b1528;
+  --text-secondary:   #435674;
+  --text-muted:       #6b7f9e;
   --text-inverse:     #ffffff;
 
-  /* Royal Blue + Emerald Live */
-  --accent-primary:       #1d4ed8;
-  --accent-primary-hover: #1e40af;
-  --accent-primary-soft:  rgba(29, 78, 216, 0.12);
-  --cta-bg:               #1d4ed8;
+  /* Deep Sapphire-Blue + Emerald Live */
+  --accent-primary:       #0284c7;
+  --accent-primary-hover: #0369a1;
+  --accent-primary-soft:  rgba(2, 132, 199, 0.11);
+  --cta-bg:               #0284c7;
   --cta-text:             #ffffff;
-  --accent-live:          #047857;
-  --accent-live-soft:     rgba(4, 120, 87, 0.12);
+  --accent-live:          #059669;
+  --accent-live-soft:     rgba(5, 150, 105, 0.11);
 
   /* Semantic Status */
-  --status-pass:      #047857;
-  --status-pass-bg:   rgba(4, 120, 87, 0.12);
-  --status-warn:      #b45309;
-  --status-warn-bg:   rgba(180, 83, 9, 0.12);
-  --status-block:     #be123c;
-  --status-block-bg:  rgba(190, 18, 60, 0.12);
-  --status-info:      #1d4ed8;
-  --status-info-bg:   rgba(29, 78, 216, 0.12);
+  --status-pass:      #059669;
+  --status-pass-bg:   rgba(5, 150, 105, 0.10);
+  --status-warn:      #d97706;
+  --status-warn-bg:   rgba(217, 119, 6, 0.10);
+  --status-block:     #e11d48;
+  --status-block-bg:  rgba(225, 29, 72, 0.10);
+  --status-info:      #0284c7;
+  --status-info-bg:   rgba(2, 132, 199, 0.10);
 
-  --dot-grid-color:   rgba(29, 78, 216, 0.10);
-  --horizon-glow:     rgba(37, 99, 235, 0.08);
-  --scrollbar-thumb:  #93b4e4;
-  --scrollbar-track:  #e6eef9;
-  --backdrop-color:   rgba(5, 17, 41, 0.45);
+  --dot-grid-color:   rgba(15, 23, 42, 0.09);
+  --horizon-glow:     rgba(2, 132, 199, 0.06);
+  --scrollbar-thumb:  #bfd0e6;
+  --scrollbar-track:  #ebf1f8;
+  --backdrop-color:   rgba(11, 21, 40, 0.42);
 }
 
 ::selection {

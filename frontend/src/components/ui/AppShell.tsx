@@ -247,9 +247,9 @@ export const AppShell: React.FC<AppShellProps> = ({
               type="button"
               onClick={() => setToolsOpen((v) => !v)}
               style={{
-                background: toolsOpen ? 'var(--cta-bg)' : 'var(--bg-surface)',
-                borderColor: toolsOpen ? 'var(--accent-primary)' : 'var(--border-default)',
-                color: toolsOpen ? 'var(--cta-text)' : 'var(--text-primary)',
+                backgroundColor: toolsOpen ? 'var(--accent-primary-soft)' : 'var(--bg-surface)',
+                borderColor: toolsOpen ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                color: toolsOpen ? 'var(--accent-primary)' : 'var(--text-primary)',
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
@@ -347,10 +347,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={onOpenArchitectAI}
             title="Architect AI (Ctrl+J)"
             style={{
-              background: 'var(--cta-bg)',
-              color: 'var(--cta-text)',
+              backgroundColor: 'var(--accent-primary-soft)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--accent-primary)',
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">Architect AI</span>
@@ -415,10 +416,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                 type="button"
                 onClick={() => onSelectWorkspace(item.id)}
                 style={{
-                  background: active ? 'var(--cta-bg)' : 'transparent',
-                  color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
+                  backgroundColor: active ? 'var(--accent-primary-soft)' : 'transparent',
+                  borderColor: active ? 'var(--border-strong)' : 'transparent',
+                  color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
                 }}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{item.label}</span>
