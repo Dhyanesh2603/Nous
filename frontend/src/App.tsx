@@ -16,6 +16,7 @@ import {
   toggleWatchMode,
 } from './services/api';
 import { useTheme } from './hooks/useTheme';
+import { useRepositoryAudit } from './hooks/useRepositoryAudit';
 import { AppShell, type DeepToolId, type WorkspaceId } from './components/ui/AppShell';
 import { PulseHome } from './components/dashboard/PulseHome';
 import { AllToolsDirectory } from './components/dashboard/AllToolsDirectory';
@@ -154,6 +155,9 @@ export function App() {
   const [blastRadiusData, setBlastRadiusData] = useState<BlastRadiusResponse | null>(null);
   const [status, setStatus] = useState<any>(null);
   const [ingestRevision, setIngestRevision] = useState(0);
+  const repoPath: string | undefined = status?.current_repo_path;
+  const repositoryKey = hasEnteredProject && status?.is_loaded && repoPath ? repoPath + ':' + ingestRevision : undefined;
+  const audit = useRepositoryAudit(repositoryKey);
   const [isLoading, setIsLoading] = useState(true);
   const prevRepoPathRef = useRef<string | undefined>(undefined);
 
@@ -545,10 +549,12 @@ export function App() {
           />
         ) : activeWorkspace === 'pulse' ? (
           <PulseHome
-            currentRepoPath={status?.current_repo_path}
+            key={repositoryKey}
+            currentRepoPath={repoPath}
             summary={graphData?.summary}
+            audit={audit.overview}
+            onRetryAudit={() => void audit.run()}
             onSelectWorkspace={setActiveWorkspace}
-            onOpenDeepTool={handleOpenDeepTool}
             onFocusFileInGraph={handleFocusFileInGraph}
             onOpenSearch={() => setIsSearchOpen(true)}
           />
@@ -568,7 +574,10 @@ export function App() {
           />
         ) : activeWorkspace === 'analysts' ? (
           <AnalystsHubModal
-            key={`ana-${status?.current_repo_path || 'none'}`}
+            key={repositoryKey}
+            audit={audit.detail}
+            onRunAudit={audit.run}
+            onFocusFileInGraph={handleFocusFileInGraph}
             inline
             isOpen
             onClose={() => setActiveWorkspace('pulse')}
