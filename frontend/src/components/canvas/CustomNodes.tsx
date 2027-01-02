@@ -23,7 +23,7 @@ export const ModuleNode: React.FC<NodeProps> = memo(({ data, selected }) => {
 
   return (
     <div
-      className="module-node group relative rounded-xl border p-4 transition-all duration-200"
+      className="module-node group relative rounded-xl border p-4 transition-colors duration-200"
       style={{
         minWidth: 260,
         backgroundColor: 'var(--bg-surface)',
@@ -122,7 +122,7 @@ export const FileNode: React.FC<NodeProps> = memo(({ data, selected }) => {
 
   return (
     <div
-      className="file-node relative rounded-xl border p-3 transition-all duration-200"
+      className="file-node relative rounded-xl border p-3 transition-colors duration-200"
       style={{
         minWidth: 240,
         backgroundColor: isTarget ? 'var(--status-block-bg)' : 'var(--bg-surface)',
@@ -234,7 +234,7 @@ export const SymbolNode: React.FC<NodeProps> = memo(({ data, selected }) => {
 
   return (
     <div
-      className="symbol-node relative rounded-xl border p-3 transition-all duration-200"
+      className="symbol-node relative rounded-xl border p-3 transition-colors duration-200"
       style={{
         minWidth: 220,
         backgroundColor: isTarget ? 'var(--status-block-bg)' : 'var(--bg-surface)',

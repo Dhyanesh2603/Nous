@@ -19,7 +19,6 @@ interface PageHeaderProps {
 export const PageHeader: React.FC<PageHeaderProps> = ({
   title,
   subtitle,
-  eyebrow,
   actions,
   subTabs,
   activeSubTab,
@@ -28,31 +27,23 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   return (
     <div
       style={{
-        backgroundColor: 'var(--bg-shell)',
+        backgroundColor: 'var(--bg-canvas)',
         borderColor: 'var(--border-subtle)',
       }}
-      className="border-b px-6 pt-5 pb-0 shrink-0"
+      className="border-b px-5 sm:px-8 pt-6 pb-0 shrink-0"
     >
       <div className="flex flex-wrap items-start justify-between gap-4 pb-4">
         <div className="min-w-0">
-          {eyebrow && (
-            <div
-              style={{ color: 'var(--accent-primary)' }}
-              className="text-[11px] font-mono font-medium uppercase tracking-wider mb-1"
-            >
-              {eyebrow}
-            </div>
-          )}
           <h1
             style={{ color: 'var(--text-primary)' }}
-            className="text-xl font-semibold tracking-tight truncate"
+            className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] truncate"
           >
             {title}
           </h1>
           {subtitle && (
             <p
               style={{ color: 'var(--text-secondary)' }}
-              className="text-[13px] mt-0.5 truncate"
+              className="text-[13px] mt-1 truncate"
             >
               {subtitle}
             </p>

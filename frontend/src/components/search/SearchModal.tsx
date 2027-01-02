@@ -691,52 +691,88 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-start justify-center pt-10 p-4 animate-in fade-in duration-150"
+      style={{ backgroundColor: 'var(--backdrop-color)' }}
+      className="fixed inset-0 z-50 backdrop-blur-sm flex items-start justify-center pt-10 p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Nous Search, Code DSL and Agentic Q&A"
-        className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col font-sans"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-default)',
+          color: 'var(--text-primary)',
+        }}
+        className="border rounded-xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col font-sans"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
         {/* Top Mode Switcher + Index Telemetry Strip */}
-        <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-2">
+        <div
+          style={{
+            backgroundColor: 'var(--bg-shell)',
+            borderColor: 'var(--border-subtle)',
+          }}
+          className="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2"
+        >
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={() => {
                 setActiveTab('search');
                 if (query.startsWith('>')) setQuery('');
               }}
-              className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold flex items-center gap-1.5 transition ${
-                activeTab === 'search' && !query.startsWith('>')
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
-              }`}
+              style={{
+                backgroundColor:
+                  activeTab === 'search' && !query.startsWith('>')
+                    ? 'var(--accent-primary-soft)'
+                    : 'transparent',
+                borderColor:
+                  activeTab === 'search' && !query.startsWith('>')
+                    ? 'var(--accent-primary)'
+                    : 'transparent',
+                color:
+                  activeTab === 'search' && !query.startsWith('>')
+                    ? 'var(--accent-primary)'
+                    : 'var(--text-secondary)',
+              }}
+              className="px-3 py-1 rounded-md text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Search className="w-3.5 h-3.5" />
               Smart Search
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab('qa')}
-              className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold flex items-center gap-1.5 transition ${
-                activeTab === 'qa'
-                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
-              }`}
+              style={{
+                backgroundColor: activeTab === 'qa' ? 'var(--accent-primary-soft)' : 'transparent',
+                borderColor: activeTab === 'qa' ? 'var(--accent-primary)' : 'transparent',
+                color: activeTab === 'qa' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+              }}
+              className="px-3 py-1 rounded-md text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <MessageSquareCode className="w-3.5 h-3.5" />
               Agentic Q&amp;A
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab('commands')}
-              className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold flex items-center gap-1.5 transition ${
-                activeTab === 'commands' || query.startsWith('>')
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
-              }`}
+              style={{
+                backgroundColor:
+                  activeTab === 'commands' || query.startsWith('>')
+                    ? 'var(--accent-primary-soft)'
+                    : 'transparent',
+                borderColor:
+                  activeTab === 'commands' || query.startsWith('>')
+                    ? 'var(--accent-primary)'
+                    : 'transparent',
+                color:
+                  activeTab === 'commands' || query.startsWith('>')
+                    ? 'var(--accent-primary)'
+                    : 'var(--text-secondary)',
+              }}
+              className="px-3 py-1 rounded-md text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Terminal className="w-3.5 h-3.5" />
               Commands (&gt;)
@@ -746,44 +782,64 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           {/* Live Index Status + Action Buttons */}
           <div className="flex items-center gap-2 text-[11px] font-mono">
             {indexStatus && (
-              <span className="text-slate-400 hidden sm:inline">
+              <span style={{ color: 'var(--text-muted)' }} className="hidden sm:inline tabular-nums">
                 {indexStatus.live_doc_count} docs · {indexStatus.term_count} terms ·{' '}
                 {indexStatus.has_semantic_index ? (
-                  <span className="text-emerald-400">
+                  <span style={{ color: 'var(--status-pass)' }}>
                     {indexStatus.semantic_vectors} HNSW vecs
                   </span>
                 ) : (
-                  <span className="text-slate-500">HNSW off</span>
+                  <span>HNSW off</span>
                 )}
               </span>
             )}
             <button
+              type="button"
               onClick={handleUpdateIndex}
               disabled={isUpdatingIndex}
-              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1 transition disabled:opacity-50"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-secondary)',
+              }}
+              className="px-2 py-0.5 rounded border hover:text-[var(--text-primary)] flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
               title="Run Phase 2 Incremental Index Update"
             >
               <RefreshCw className={`w-3 h-3 ${isUpdatingIndex ? 'animate-spin' : ''}`} />
               Update
             </button>
             <button
+              type="button"
               onClick={handleBuildHnsw}
               disabled={isBuildingHnsw}
-              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 flex items-center gap-1 transition disabled:opacity-50"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--accent-primary)',
+              }}
+              className="px-2 py-0.5 rounded border flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
               title="Build Phase 3 Custom HNSW Semantic Index"
             >
-              <Cpu className={`w-3 h-3 ${isBuildingHnsw ? 'animate-pulse' : ''}`} />
+              <Cpu className="w-3 h-3" />
               {isBuildingHnsw ? 'Building...' : 'Build HNSW'}
             </button>
           </div>
         </div>
 
         {indexBanner && (
-          <div className="px-4 py-1.5 bg-cyan-950/40 border-b border-cyan-500/20 text-[11px] font-mono text-cyan-300 flex items-center justify-between">
+          <div
+            style={{
+              backgroundColor: 'var(--accent-primary-soft)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--accent-primary)',
+            }}
+            className="px-4 py-1.5 border-b text-[11px] font-mono flex items-center justify-between"
+          >
             <span>{indexBanner}</span>
             <button
+              type="button"
               onClick={() => setIndexBanner(null)}
-              className="text-cyan-400 hover:text-cyan-200"
+              className="cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -794,11 +850,17 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         {activeTab !== 'qa' ? (
           <>
             {/* Omni-Search Input */}
-            <div className="p-4 border-b border-slate-800 flex items-center gap-3 bg-slate-950/50">
+            <div
+              style={{
+                backgroundColor: 'var(--bg-inset)',
+                borderColor: 'var(--border-subtle)',
+              }}
+              className="p-4 border-b flex items-center gap-3"
+            >
               {effectiveCommandMode ? (
-                <Terminal className="w-5 h-5 text-amber-400 flex-shrink-0" />
+                <Terminal className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
               ) : (
-                <Search className="w-5 h-5 text-cyan-400 flex-shrink-0" />
+                <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
               )}
               <input
                 ref={inputRef}
@@ -817,7 +879,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     ? "Filter commands (e.g. 'export', 'audit', 'ripple')..."
                     : "Hybrid search or DSL (e.g. 'calls:decode_token lang:py', 'verify session', or '>' for commands)..."
                 }
-                className="flex-1 bg-transparent text-sm text-slate-100 placeholder-slate-500 outline-none font-mono"
+                style={{ color: 'var(--text-primary)' }}
+                className="flex-1 bg-transparent text-sm outline-none font-mono"
               />
               {query && (
                 <button
@@ -827,7 +890,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   <X className="w-4 h-4" />
                 </button>
               )}
-              <kbd className="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400 font-mono border border-slate-700">
+              <kbd
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-muted)',
+                }}
+                className="px-2 py-0.5 rounded border text-[10px] font-mono"
+              >
                 ESC
               </kbd>
             </div>
@@ -878,36 +948,49 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             ) : (
               <>
                 {/* Fusion Method + Kind + Quick DSL Filter Chips */}
-                <div className="px-4 py-2 border-b border-slate-800/80 bg-slate-950/30 space-y-2 text-[11px] font-mono">
+                <div
+                  style={{
+                    backgroundColor: 'var(--bg-shell)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                  className="px-4 py-2 border-b space-y-2 text-[11px] font-mono"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-slate-500">Fusion:</span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span style={{ color: 'var(--text-muted)' }}>Fusion:</span>
                       {(['rrf', 'linear', 'lexical'] as FusionMethod[]).map((m) => (
                         <button
                           key={m}
+                          type="button"
                           onClick={() => setFusionMethod(m)}
-                          className={`px-2 py-0.5 rounded uppercase transition ${
-                            fusionMethod === m
-                              ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-semibold'
-                              : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                          }`}
+                          style={{
+                            backgroundColor:
+                              fusionMethod === m ? 'var(--accent-primary-soft)' : 'transparent',
+                            borderColor:
+                              fusionMethod === m ? 'var(--accent-primary)' : 'transparent',
+                            color:
+                              fusionMethod === m ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                          }}
+                          className="px-2 py-0.5 rounded uppercase border font-medium transition-colors cursor-pointer"
                         >
                           {m}
                         </button>
                       ))}
-                      <span className="text-slate-700 mx-1">|</span>
-                      <span className="text-slate-500">Kind:</span>
+                      <span style={{ color: 'var(--border-default)' }} className="mx-1">|</span>
+                      <span style={{ color: 'var(--text-muted)' }}>Kind:</span>
                       {['all', 'function', 'class', 'method'].map((kind) => {
                         const active = (kind === 'all' && !selectedKind) || selectedKind === kind;
                         return (
                           <button
                             key={kind}
+                            type="button"
                             onClick={() => setSelectedKind(kind === 'all' ? undefined : kind)}
-                            className={`px-2 py-0.5 rounded capitalize transition ${
-                              active
-                                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold'
-                                : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                            }`}
+                            style={{
+                              backgroundColor: active ? 'var(--accent-primary-soft)' : 'transparent',
+                              borderColor: active ? 'var(--accent-primary)' : 'transparent',
+                              color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            }}
+                            className="px-2 py-0.5 rounded capitalize border font-medium transition-colors cursor-pointer"
                           >
                             {kind}
                           </button>
@@ -937,12 +1020,18 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
                   {/* Quick DSL Chips */}
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-slate-500">DSL:</span>
+                    <span style={{ color: 'var(--text-muted)' }}>DSL:</span>
                     {DSL_CHIPS.map((chip) => (
                       <button
                         key={chip}
+                        type="button"
                         onClick={() => appendDslChip(chip)}
-                        className="px-2 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-default)',
+                          color: 'var(--text-secondary)',
+                        }}
+                        className="px-2 py-0.5 rounded border hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
                       >
                         {chip}
                       </button>
@@ -952,15 +1041,22 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
                 {/* Inline DSL Syntax Error Banner */}
                 {searchError && (
-                  <div className="mx-4 mt-3 p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs font-mono text-rose-300 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                  <div
+                    style={{
+                      backgroundColor: 'var(--status-block-bg)',
+                      borderColor: 'var(--status-block)',
+                      color: 'var(--status-block)',
+                    }}
+                    className="mx-4 mt-3 p-3 rounded-lg border text-xs font-mono flex items-start gap-2.5"
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold">
                         {searchError.position !== undefined
                           ? `DSL Syntax Error (pos ${searchError.position})`
                           : 'Search Error'}
                       </div>
-                      <div className="text-rose-200/90 mt-0.5">{searchError.detail}</div>
+                      <div className="mt-0.5">{searchError.detail}</div>
                     </div>
                   </div>
                 )}
@@ -968,13 +1064,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                 {/* Search Results List */}
                 <div className="max-h-[24rem] overflow-y-auto p-2 space-y-1.5">
                   {!query.trim() ? (
-                    <div className="p-8 text-center text-slate-400 text-xs font-mono space-y-2">
-                      <p className="text-slate-300 font-semibold">
-                        Unified Hybrid Fusion (BM25 + HNSW + Graph) &amp; Code Query DSL
+                    <div className="p-8 text-center text-xs font-mono space-y-2">
+                      <p style={{ color: 'var(--text-primary)' }} className="font-sans text-sm font-medium">
+                        Hybrid Fusion (BM25 + HNSW + Graph) &amp; Code Query DSL
                       </p>
-                      <p className="text-slate-500">
-                        Try natural language (<span className="text-cyan-400">verify user session</span>) or structured DSL (
-                        <span className="text-emerald-400">calls:decode_token lang:py</span>).
+                      <p style={{ color: 'var(--text-secondary)' }}>
+                        Try natural language (<span style={{ color: 'var(--accent-primary)' }}>verify user session</span>) or structured DSL (
+                        <span style={{ color: 'var(--accent-primary)' }}>calls:decode_token lang:py</span>).
                       </p>
                     </div>
                   ) : isLoading ? (
@@ -1313,15 +1409,21 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         )}
 
         {/* Footer shortcuts */}
-        <div className="p-3 border-t border-slate-800/80 bg-slate-950/50 text-[11px] font-mono text-slate-500 flex items-center justify-between">
+        <div
+          style={{
+            backgroundColor: 'var(--bg-shell)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-muted)',
+          }}
+          className="px-4 py-2.5 border-t text-[11px] font-mono flex items-center justify-between"
+        >
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Execute / Inspect</span>
             <span>ESC Close</span>
           </div>
-          <div className="flex items-center gap-1 text-cyan-400">
-            <Sparkles className="w-3 h-3" />
-            <span>Nous Hybrid Retrieval · DSL · Agentic Q&amp;A</span>
+          <div style={{ color: 'var(--text-secondary)' }} className="hidden sm:flex items-center gap-1.5">
+            <span>Nous Retrieval · DSL · Agentic Q&amp;A</span>
           </div>
         </div>
       </div>

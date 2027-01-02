@@ -393,7 +393,8 @@ export const PulseHome: React.FC<PulseHomeProps> = ({
               ) : (
                 <div className="p-4 space-y-3">
                   {topHotspots.map((h) => {
-                    const pct = Math.max(8, Math.round(((h.total_commits || 1) / maxChurn) * 100));
+                    const commits = h.total_commits || 0;
+                    const pct = commits > 0 ? Math.max(8, Math.round((commits / maxChurn) * 100)) : 0;
                     return (
                       <button
                         key={h.file_path}

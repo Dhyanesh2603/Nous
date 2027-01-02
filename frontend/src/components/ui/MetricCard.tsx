@@ -41,8 +41,8 @@ export const MetricCard: React.FC<MetricCardProps> = ({
     >
       <div className="flex items-center justify-between gap-2">
         <span
-          style={{ color: 'var(--text-muted)' }}
-          className="text-[11px] font-medium uppercase tracking-wider"
+          style={{ color: 'var(--text-secondary)' }}
+          className="text-xs font-medium"
         >
           {label}
         </span>

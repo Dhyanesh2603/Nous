@@ -76,7 +76,7 @@ export const MinimapRadarControl: React.FC<MinimapRadarControlProps> = ({
           borderColor: 'var(--border-default)',
           color: 'var(--text-primary)',
         }}
-        className="border rounded-xl overflow-hidden flex flex-col w-64 transition-all duration-200"
+        className="border rounded-xl overflow-hidden flex flex-col w-64 transition-colors duration-200"
       >
         {/* Radar Header */}
         <div

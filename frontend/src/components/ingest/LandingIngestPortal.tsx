@@ -337,10 +337,10 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
                       type="submit"
                       disabled={isScanning || !gitUrl.trim()}
                       style={{
-                        backgroundColor: 'var(--cta-bg)',
-                        color: 'var(--cta-text)',
+                        backgroundColor: isScanning || !gitUrl.trim() ? 'var(--bg-surface-hover)' : 'var(--cta-bg)',
+                        color: isScanning || !gitUrl.trim() ? 'var(--text-muted)' : 'var(--cta-text)',
                       }}
-                      className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-[13px] font-medium disabled:opacity-45 hover:brightness-110 transition-colors cursor-pointer"
+                      className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-[13px] font-medium hover:brightness-110 transition-colors cursor-pointer disabled:cursor-not-allowed"
                     >
                       <span>{isScanning ? 'Cloning & indexing...' : 'Clone & analyze'}</span>
                       <ArrowRight className="w-4 h-4" />
@@ -381,10 +381,10 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
                     type="submit"
                     disabled={isScanning || !localPath.trim()}
                     style={{
-                      backgroundColor: 'var(--cta-bg)',
-                      color: 'var(--cta-text)',
+                      backgroundColor: isScanning || !localPath.trim() ? 'var(--bg-surface-hover)' : 'var(--cta-bg)',
+                      color: isScanning || !localPath.trim() ? 'var(--text-muted)' : 'var(--cta-text)',
                     }}
-                    className="min-h-[42px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-md text-[13px] font-medium disabled:opacity-45 hover:brightness-110 transition-colors cursor-pointer"
+                    className="min-h-[42px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-md text-[13px] font-medium hover:brightness-110 transition-colors cursor-pointer disabled:cursor-not-allowed"
                   >
                     <span>{isScanning ? 'Scanning...' : 'Analyze path'}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -435,10 +435,10 @@ export const LandingIngestPortal: React.FC<LandingIngestPortalProps> = ({
                     type="submit"
                     disabled={isScanning || !selectedFile}
                     style={{
-                      backgroundColor: 'var(--cta-bg)',
-                      color: 'var(--cta-text)',
+                      backgroundColor: isScanning || !selectedFile ? 'var(--bg-surface-hover)' : 'var(--cta-bg)',
+                      color: isScanning || !selectedFile ? 'var(--text-muted)' : 'var(--cta-text)',
                     }}
-                    className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 rounded-md text-[13px] font-medium disabled:opacity-45 hover:brightness-110 transition-colors cursor-pointer"
+                    className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 rounded-md text-[13px] font-medium hover:brightness-110 transition-colors cursor-pointer disabled:cursor-not-allowed"
                   >
                     <span>{isScanning ? 'Uploading...' : 'Upload & analyze'}</span>
                     <ArrowRight className="w-4 h-4" />

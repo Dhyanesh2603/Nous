@@ -209,7 +209,7 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({
             <div className="lg:col-span-4 space-y-2">
               <div
                 style={{ color: 'var(--text-muted)' }}
-                className="px-1 text-[10px] font-mono uppercase tracking-wider"
+                className="px-1 text-xs font-medium"
               >
                 Supported Clients
               </div>

@@ -213,7 +213,7 @@ export const MemoryVaultModal: React.FC<MemoryVaultModalProps> = ({
         <aside className="lg:col-span-3 space-y-1.5 lg:sticky lg:top-6">
           <div
             style={{ color: 'var(--text-muted)' }}
-            className="px-2 pb-1 text-[10px] font-mono uppercase tracking-wider"
+            className="px-2 pb-1 text-xs font-medium"
           >
             Categories
           </div>

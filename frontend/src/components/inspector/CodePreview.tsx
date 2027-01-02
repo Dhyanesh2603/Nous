@@ -38,17 +38,35 @@ export const CodePreview: React.FC<CodePreviewProps> = ({
   const lines = content.split('\n');
 
   return (
-    <div className="code-viewer-container rounded-lg bg-slate-950 border border-slate-800/90 font-mono text-xs overflow-x-auto">
+    <div
+      style={{
+        backgroundColor: '#0c0c0e',
+        borderColor: 'var(--border-default)',
+      }}
+      className="code-viewer-container rounded-md border font-mono text-xs overflow-x-auto"
+    >
       <div className="flex select-none">
         {/* Line Numbers Column */}
-        <div className="bg-slate-900/60 text-slate-600 px-3 py-3 text-right select-none border-r border-slate-800/80">
+        <div
+          style={{
+            backgroundColor: '#111113',
+            borderColor: '#1f1f23',
+            color: '#71717a',
+          }}
+          className="px-3 py-3 text-right select-none border-r tabular-nums"
+        >
           {lines.map((_, idx) => {
             const lineNo = idx + 1;
             const isHighlighted = startLine && endLine && lineNo >= startLine && lineNo <= endLine;
             return (
               <div
                 key={idx}
-                className={`${isHighlighted ? 'text-cyan-400 font-bold bg-cyan-950/30' : ''} leading-5`}
+                style={
+                  isHighlighted
+                    ? { color: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.14)' }
+                    : undefined
+                }
+                className={`${isHighlighted ? 'font-semibold' : ''} leading-5`}
               >
                 {lineNo}
               </div>

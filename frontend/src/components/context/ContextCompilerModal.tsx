@@ -193,7 +193,7 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
           <div className="space-y-2">
             <span
               style={{ color: 'var(--text-muted)' }}
-              className="block text-[10px] font-mono uppercase tracking-wider"
+              className="block text-xs font-medium"
             >
               Task Profile
             </span>
@@ -259,7 +259,7 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
           <div className="space-y-2">
             <span
               style={{ color: 'var(--text-muted)' }}
-              className="block text-[10px] font-mono uppercase tracking-wider"
+              className="block text-xs font-medium"
             >
               Fusion Ranker
             </span>
@@ -289,7 +289,7 @@ export const ContextCompilerModal: React.FC<ContextCompilerModalProps> = ({
             <label
               htmlFor="cc-focus-files"
               style={{ color: 'var(--text-muted)' }}
-              className="block text-[10px] font-mono uppercase tracking-wider"
+              className="block text-xs font-medium"
             >
               Focus Files (optional)
             </label>
